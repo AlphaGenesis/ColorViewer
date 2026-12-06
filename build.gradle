@@ -1,0 +1,65 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// One jar per Minecraft version, from the same code: 26.3 moved classes the 26.2 jar calls. Build 26.3 with
+// ./gradlew build -Pminecraft_version=26.3 -Pfabric_api_version=0.169.0+26.3
+version = "${project.version}+${project.minecraft_version}"
+
+repositories {
+	mavenCentral()
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/colorviewer.accesswidener")
+}
+
+// Client game test (gradlew runClientGameTest): opens the screens in a real client and saves screenshots.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "colorviewer-gametest"
+		enableGameTests = false
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	testImplementation platform("org.junit:junit-bom:5.12.2")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+processResources {
+	def version = project.version, minecraft = project.minecraft_version
+	inputs.property "version", version
+	inputs.property "minecraft", minecraft
+	filesMatching("fabric.mod.json") {
+		expand "version": version, "minecraft": minecraft
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = 'UTF-8'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+test {
+	useJUnitPlatform()
+}
+
+jar {
+	from("LICENSE")
+}
+
+base {
+	archivesName = 'colorviewer'
+}

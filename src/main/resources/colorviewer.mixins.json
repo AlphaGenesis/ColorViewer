@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "dev.colorviewer.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["SlotBackgroundMixin", "TooltipMixin", "ItemMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
