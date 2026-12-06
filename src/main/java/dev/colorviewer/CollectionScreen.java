@@ -82,7 +82,7 @@ final class CollectionScreen extends PanelScreen {
 		String text = dev.colorviewer.core.SetExport.listing(pieces.stream().map(p -> {
 			Grade gr = grade(p);
 			String detail = gr != null ? String.format(Locale.ROOT, "Closest : %s | ΔE %.2f | ABS %d", Lines.name(gr.target()), gr.dE(), gr.abs())
-				: "Kind : " + p.kind().label + (p.clean() != null ? " | " + Card.badge(p.clean()) : "");
+				: "Kind : " + p.kind().label + (Card.shows(p.clean()) ? " | " + Card.badge(p.clean()) : "");
 			List<String> more = tags(p).stream().skip(1).map(Tag::text).toList();
 			return new dev.colorviewer.core.SetExport.Listed(slotName(p.slot()), p.hex(), detail + (more.isEmpty() ? "" : " | " + String.join(" ", more)));
 		}).toList());
@@ -104,7 +104,7 @@ final class CollectionScreen extends PanelScreen {
 			Grade gr = grade(p);
 			List<Tag> all = tags(p);
 			List<String> more = all.stream().skip(gr != null ? 1 : 0).map(Tag::text).collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
-			if (p.clean() != null) more.add(Card.badge(p.clean()));
+			if (Card.shows(p.clean())) more.add(Card.badge(p.clean()));
 			rows.add(List.of(none, none, Sheet.Cell.of(slotName(p.slot())), Sheet.hex(p.hex()),
 				gr == null ? none : new Sheet.Cell((gr.tier() == Tier.T3 ? "" : all.getFirst().text() + " ") + Lines.name(gr.target()), gr.target().hex()),
 				gr == null ? none : Sheet.number(gr.dE(), 2, String.format("%06X", Lines.tierColor(gr))),
@@ -293,7 +293,7 @@ final class CollectionScreen extends PanelScreen {
 			if (x + Ui.width(Ui.t(t.text(), Ui.LABEL)) + 8 > right) return;
 			x += Ui.chip(g, t.text(), x, y, t.argb(), Ui.soft(t.argb()), Ui.edge(t.argb())) + 2;
 		}
-		if (p.clean() != null && x + 40 <= right) Card.cleanChip(g, p.clean(), x, y);
+		if (Card.shows(p.clean()) && x + 40 <= right) Card.cleanChip(g, p.clean(), x, y);
 	}
 
 	private record Tag(String text, int argb) {}

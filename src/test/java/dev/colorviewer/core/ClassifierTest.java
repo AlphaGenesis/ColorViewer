@@ -49,15 +49,20 @@ class ClassifierTest {
 
 	@Test
 	void badges() {
-		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of(), false).badge());
-		assertEquals(Badge.CLEAN, Cleanliness.of(Map.of("enchantments", Map.of("protection", 5)), false).badge());
-		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "fierce"), false).badge());
-		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "fierce", "enchantments", Map.of("growth", 5)), false).badge());
-		var starred = Cleanliness.of(Map.of("upgrade_level", 5), false);
+		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of(), false, null).badge());
+		assertEquals(Badge.CLEAN, Cleanliness.of(Map.of("enchantments", Map.of("protection", 5)), false, null).badge());
+		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "fierce"), false, null).badge());
+		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "fierce", "enchantments", Map.of("growth", 5)), false, null).badge());
+		var starred = Cleanliness.of(Map.of("upgrade_level", 5), false, null);
 		assertEquals(Badge.NONE, starred.badge());
 		assertEquals(List.of("★×5"), starred.defects());
-		assertEquals(List.of("HPB ×10 + Fuming ×3"), Cleanliness.of(Map.of("hot_potato_count", 13), false).defects());
-		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("dungeon_item", 1), true).badge()); // dungeon by nature
-		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("enchantments", Map.of()), false).badge());
+		assertEquals(List.of("HPB ×10 + Fuming ×3"), Cleanliness.of(Map.of("hot_potato_count", 13), false, null).defects());
+		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("dungeon_item", 1), true, null).badge()); // dungeon by nature
+		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("enchantments", Map.of()), false, null).badge());
+		// Only what shows counts: anvil uses do not, nor a reforge the name no longer wears.
+		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("anvil_uses", 3), false, null).badge());
+		assertEquals(Badge.HYPERCLEAN, Cleanliness.of(Map.of("modifier", "fierce"), false, "Superior Dragon Chestplate").badge());
+		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "fierce"), false, "Fierce Superior Dragon Chestplate").badge());
+		assertEquals(Badge.CER, Cleanliness.of(Map.of("modifier", "pitchin"), false, "Pitchin' Farm Suit Helmet").badge());
 	}
 }

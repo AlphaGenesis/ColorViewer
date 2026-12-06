@@ -71,7 +71,7 @@ final class Card {
 			String fam = family(a);
 			if (fam != null) need = Math.max(need, 64 + Ui.width(Ui.t(fam, Ui.SMALL)));
 			Badge b = a.clean().badge();
-			need = Math.max(need, 26 + chipWidth(badge(b)) + (note(b) == null ? 0 : 6 + Ui.width(Ui.t(note(b), Ui.SMALL))));
+			if (shows(b)) need = Math.max(need, 26 + chipWidth(badge(b)) + (note(b) == null ? 0 : 6 + Ui.width(Ui.t(note(b), Ui.SMALL))));
 		}
 		return Math.clamp(need, MIN_W, MAX_W);
 	}
@@ -122,12 +122,14 @@ final class Card {
 				h += 12;
 			}
 			Badge b = a.clean().badge();
-			int cy = y + h + 4;
-			body.add(() -> {
-				int cw = cleanChip(g, b, x + 10, cy);
-				if (note(b) != null) Ui.text(g, Ui.t(note(b), Ui.SMALL), x + 16 + cw, cy + 2, Ui.DIM);
-			});
-			h += 16;
+			if (shows(b)) {
+				int cy = y + h + 4;
+				body.add(() -> {
+					int cw = cleanChip(g, b, x + 10, cy);
+					if (note(b) != null) Ui.text(g, Ui.t(note(b), Ui.SMALL), x + 16 + cw, cy + 2, Ui.DIM);
+				});
+				h += 16;
+			}
 			if (b != Badge.HYPERCLEAN) {
 				for (String line : wrap(a.clean().defects(), w - 22)) {
 					int ly = y + h + 2;
@@ -199,18 +201,19 @@ final class Card {
 		return f.name() + "  ·  rank " + f.rank() + "/4";
 	}
 
-	/** How clean a piece is, as a chip: HYPERCLEAN and CLEAN in green, CER in amber, MODIFIED in red. Returns its width. */
+	/** A badge to show: HYPERCLEAN, CLEAN, CER. A modified piece has none: its visible changes are listed instead. */
+	static boolean shows(Badge b) {
+		return b != null && b != Badge.NONE;
+	}
+
+	/** How clean a piece is, as a chip (see {@link #shows}): HYPERCLEAN and CLEAN in green, CER in amber. Returns its width. */
 	static int cleanChip(GuiGraphicsExtractor g, Badge b, float x, float y) {
-		int[] c = switch (b) {
-			case HYPERCLEAN, CLEAN -> new int[] {Ui.GOOD_TEXT, Ui.GOOD_BG, Ui.GOOD_EDGE};
-			case CER -> new int[] {Ui.WARN, Ui.WARN_BG, Ui.WARN_EDGE};
-			case NONE -> new int[] {Ui.BAD_TEXT, Ui.BAD_BG, Ui.BAD_EDGE};
-		};
-		return Ui.chip(g, badge(b), x, y, c[0], c[1], c[2]);
+		boolean green = b == Badge.HYPERCLEAN || b == Badge.CLEAN;
+		return Ui.chip(g, badge(b), x, y, green ? Ui.GOOD_TEXT : Ui.WARN, green ? Ui.GOOD_BG : Ui.WARN_BG, green ? Ui.GOOD_EDGE : Ui.WARN_EDGE);
 	}
 
 	static String badge(Badge b) {
-		return b == Badge.NONE ? "MODIFIED" : b.name();
+		return b.name();
 	}
 
 	private static String note(Badge b) {

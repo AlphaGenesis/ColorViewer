@@ -903,7 +903,7 @@ final class SetsScreen extends PanelScreen {
 			int c = Card.tierRgb(tier, false);
 			cx += Ui.chip(g, tier == Grade.Tier.PERFECT ? "PERFECT" : tier.name(), cx, y + 12, c, Ui.soft(c), Ui.edge(c)) + 4;
 		}
-		if (p.piece().clean() != null) cx += Card.cleanChip(g, p.piece().clean(), cx, y + 12) + 4; // beyond Seymour: how clean
+		if (Card.shows(p.piece().clean())) cx += Card.cleanChip(g, p.piece().clean(), cx, y + 12) + 4; // beyond Seymour: how clean
 		if (!armour(db, selected) || db.colourChosen()) {
 			String d = String.format(Locale.ROOT, "ΔE %.2f", p.dE());
 			Ui.text(g, Ui.t(d, Ui.SMALL), cx, y + 14, Ui.MUTED);

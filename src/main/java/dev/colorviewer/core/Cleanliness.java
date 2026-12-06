@@ -8,6 +8,7 @@ import java.util.Map;
 /**
  * How untouched a piece is, from its SkyBlock attributes (field names checked on 307 auction house pieces, 2026-12-01).
  * HYPERCLEAN: the base piece. CLEAN: only enchantments. CER: a reforge, maybe enchantments, nothing else. NONE: anything more.
+ * Only what the piece shows counts: not its anvil uses, nor an old reforge its name no longer wears.
  */
 public final class Cleanliness {
 	public enum Badge {HYPERCLEAN, CLEAN, CER, NONE}
@@ -17,7 +18,8 @@ public final class Cleanliness {
 
 	private Cleanliness() {}
 
-	public static Clean of(Map<String, Object> a, boolean nativeDungeon) {
+	/** {@code shown}: the name the piece is shown with ("Fierce Superior Dragon Chestplate"), null when unknown. */
+	public static Clean of(Map<String, Object> a, boolean nativeDungeon, String shown) {
 		List<String> other = new ArrayList<>();
 		if (num(a, "rarity_upgrades") > 0) other.add("Recomb");
 		int hpb = num(a, "hot_potato_count");
@@ -33,16 +35,20 @@ public final class Cleanliness {
 		if (present(a, "skin")) other.add("Skin");
 		if (present(a, "booster_tiers")) other.add("Boosters");
 		if (num(a, "donated_museum") > 0) other.add("Museum");
-		int anvil = num(a, "anvil_uses");
-		if (anvil > 0) other.add("Anvil ×" + anvil);
 
-		boolean reforge = present(a, "modifier"), enchants = present(a, "enchantments");
+		boolean reforge = present(a, "modifier") && (shown == null || letters(shown).contains(letters(String.valueOf(a.get("modifier")))));
+		boolean enchants = present(a, "enchantments");
 		List<String> all = new ArrayList<>();
 		if (reforge) all.add("Reforge: " + a.get("modifier"));
 		if (enchants) all.add("Enchants" + (a.get("enchantments") instanceof Map<?, ?> m ? " (" + m.size() + ")" : ""));
 		all.addAll(other);
 		Badge badge = !other.isEmpty() ? Badge.NONE : reforge ? Badge.CER : enchants ? Badge.CLEAN : Badge.HYPERCLEAN;
 		return new Clean(badge, List.copyOf(all));
+	}
+
+	/** Its letters alone, lower case: "pitchin" is in "Pitchin' Superior…". */
+	private static String letters(String s) {
+		return s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
 	}
 
 	private static int num(Map<String, Object> a, String key) {

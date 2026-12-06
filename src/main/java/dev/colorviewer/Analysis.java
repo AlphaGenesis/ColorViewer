@@ -46,7 +46,7 @@ record Analysis(Read read, Kind kind, Grade grade, Target named, Clean clean, Li
 		Target named = r.hex() == null ? null
 			: c.targets().stream().filter(t -> t.hex().equals(r.hex()) && !r.id().equals(t.itemId())).findFirst().orElse(null);
 		Item item = c.item(r.id());
-		return new Analysis(r, kind, null, named, Cleanliness.of(r.attrs(), item != null && item.dungeon()), List.of(), false);
+		return new Analysis(r, kind, null, named, Cleanliness.of(r.attrs(), item != null && item.dungeon(), stack.getHoverName().getString()), List.of(), false);
 	}
 
 	/** A Seymour hex's colours, closest first, as its card grades them (fades off: none of theirs). */
