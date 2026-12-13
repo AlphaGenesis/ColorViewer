@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "colorviewer",
+	"version": "${version}",
+	"name": "ColorViewer",
+	"description": "Grades leather armor colours on Hypixel SkyBlock: Seymour pieces (ΔE to the closest colour, Perfect to T3), exotics, Fairy, Crystal and more. Targets update themselves at launch; fade stages and extra colours from SeymourAnalyzer by Schnerry (GPL-3.0).",
+	"authors": ["AlphaGenesis"],
+	"contact": {
+		"sources": "https://github.com/AlphaGenesis/ColorViewer",
+		"issues": "https://github.com/AlphaGenesis/ColorViewer/issues"
+	},
+	"license": "GPL-3.0-or-later",
+	"icon": "assets/colorviewer/icon.png",
+	"environment": "client",
+	"accessWidener": "colorviewer.accesswidener",
+	"mixins": ["colorviewer.mixins.json"],
+	"entrypoints": {
+		"client": ["dev.colorviewer.ColorViewer"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~${minecraft}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

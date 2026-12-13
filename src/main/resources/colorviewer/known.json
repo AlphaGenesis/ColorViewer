@@ -1,0 +1,59 @@
+{
+	"_note": "Colours of the game itself (Minecraft dyes, Hypixel armor cycles). Lists marked verify must be checked in game before release.",
+	"pure": {
+		"Pure Black": "000000", "Pure White": "FFFFFF", "Pure Red": "FF0000", "Pure Green": "00FF00",
+		"Pure Blue": "0000FF", "Pure Yellow": "FFFF00", "Pure Cyan": "00FFFF", "Pure Pink": "FF00FF"
+	},
+	"minecraft": {
+		"Minecraft Red": "993333", "Minecraft Orange": "D87F33", "Minecraft Yellow": "E5E533", "Minecraft Lime": "7FCC19",
+		"Minecraft Green": "667F33", "Minecraft Light Blue": "6699D8", "Minecraft Cyan": "4C7F99", "Minecraft Blue": "334CB2",
+		"Minecraft Pink": "F27FA5", "Minecraft Purple": "7F3FB2", "Minecraft Magenta": "B24CD8", "Minecraft Brown": "664C33",
+		"Minecraft White": "FFFFFF", "Minecraft Light Gray": "999999", "Minecraft Gray": "4C4C4C", "Minecraft Black": "191919",
+		"Minecraft 1.12 White": "F9FFFE", "Minecraft 1.12 Light Gray": "9D9D97", "Minecraft 1.12 Gray": "474F52",
+		"Minecraft 1.12 Black": "1D1D21", "Minecraft 1.12 Brown": "835432", "Minecraft 1.12 Red": "B02E26",
+		"Minecraft 1.12 Orange": "F9801D", "Minecraft 1.12 Yellow": "FED83D", "Minecraft 1.12 Lime": "80C71F",
+		"Minecraft 1.12 Green": "5E7C16", "Minecraft 1.12 Cyan": "169C9C", "Minecraft 1.12 Light Blue": "3AB3DA",
+		"Minecraft 1.12 Blue": "3C44AA", "Minecraft 1.12 Purple": "8932B8", "Minecraft 1.12 Magenta": "C74EBD",
+		"Minecraft 1.12 Pink": "F38BAA"
+	},
+	"crystal": ["1F0030", "46085E", "54146E", "5D1C78", "63237D", "6A2C82", "7E4196", "8E51A6",
+		"9C64B3", "A875BD", "B88BC9", "C6A3D4", "D9C1E3", "E5D1ED", "EFE1F5", "FCF3FF"],
+	"fairy": ["660033", "99004C", "CC0066", "FF007F", "FF3399", "FF66B2", "FF99CC", "FFCCE5",
+		"660066", "990099", "CC00CC", "FF00FF", "FF33FF", "FF66FF", "FF99FF", "FFCCFF",
+		"E5CCFF", "CC99FF", "B266FF", "9933FF", "7F00FF", "6600CC", "4C0099", "330066"],
+	"_verify_ogFairy": "OG Fairy: the purple half of the Fairy cycle, plus a few pink shades that depend on the slot.",
+	"ogFairy": ["FF99FF", "FFCCFF", "E5CCFF", "CC99FF", "CC00CC", "FF00FF", "FF33FF", "FF66FF",
+		"B266FF", "9933FF", "7F00FF", "660066", "6600CC", "4C0099", "330066", "990099"],
+	"ogFairySlot": {
+		"HELMET": ["FFCCE5", "FF99CC", "FF66B2"],
+		"CHESTPLATE": ["660033", "FFCCE5", "FF99CC"],
+		"LEGGINGS": ["660033", "99004C", "FFCCE5"],
+		"BOOTS": ["660033", "99004C", "CC0066"]
+	},
+	"_verify_spook": "Great Spook armor colour cycle.",
+	"spook": ["070008", "0E000F", "150017", "1B001F", "220027", "29002E", "300036", "37003E", "3E0046", "45004D",
+		"4C0055", "52005D", "590065", "60006C", "670074", "6E007C", "750084", "7C008B", "830093", "89009B",
+		"9000A3", "9700AA", "993399", "9E00B2"],
+	"_animated": "Ids (or prefixes ending in *) whose colour changes in game: never classified as exotic.",
+	"animated": ["FAIRY_*", "CRYSTAL_*", "GREAT_SPOOK_*", "GHOST_BOOTS", "LEGGINGS_OF_THE_COVEN", "MELON_*"],
+	"_normal": "Hexes that are normal on these ids (community-confirmed), also used as extra phases for Seymour targets.",
+	"normal": {
+		"RANCHERS_BOOTS": ["CC5500", "000000"],
+		"FARM_SUIT_*": ["FFFF00"],
+		"REAPER_*": ["1B1B1B", "FF0000"],
+		"ADAPTIVE_CHESTPLATE": ["3ABE78", "82E3D8", "BFBCB2", "D579FF", "FF4242", "FFC234"],
+		"STARRED_ADAPTIVE_CHESTPLATE": ["3ABE78", "82E3D8", "BFBCB2", "D579FF", "FF4242", "FFC234"],
+		"ADAPTIVE_LEGGINGS": ["169F57", "2AB5A5", "6E00A0", "BB0000", "BFBCB2", "FFF7E6"],
+		"STARRED_ADAPTIVE_LEGGINGS": ["169F57", "2AB5A5", "6E00A0", "BB0000", "BFBCB2", "FFF7E6"],
+		"ADAPTIVE_BOOTS": ["169F57", "2AB5A5", "6E00A0", "BB0000", "BFBCB2", "FFF7E6"],
+		"STARRED_ADAPTIVE_BOOTS": ["169F57", "2AB5A5", "6E00A0", "BB0000", "BFBCB2", "FFF7E6"],
+		"KUUDRA_FOLLOWER_*": ["35530A"]
+	},
+	"_glitched": "A piece kept another armor's colour through a patched bug. Hex -> id prefix it is glitched on.",
+	"glitched": {
+		"FFDC51": "SHARK_SCALE_",
+		"F7DA33": "FROZEN_BLAZE_",
+		"606060": "BAT_PERSON_"
+	},
+	"seymour": ["VELVET_TOP_HAT", "CASHMERE_JACKET", "SATIN_TROUSERS", "OXFORD_SHOES"]
+}

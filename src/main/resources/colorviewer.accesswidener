@@ -1,0 +1,5 @@
+accessWidener v2 official
+# Slot highlights are drawn in screen coordinates: slot x/y are relative to the container's top-left corner.
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen leftPos I
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen topPos I
+accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen hoveredSlot Lnet/minecraft/world/inventory/Slot;
