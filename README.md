@@ -2,6 +2,18 @@
 
 See how rare your leather armour colours are, and turn your pieces into complete sets and fades. A Fabric mod for Hypixel SkyBlock, on Minecraft 26.2 and 26.3.
 
+## Contents
+
+- [The idea](#the-idea)
+- [Set builder](#build-sets-set-builder)
+- [Custom fade](#make-fades-custom-fade)
+- [Missing list](#track-what-you-need-missing-list)
+- [Hexpedia](#admire-your-collection-hexpedia)
+- [Seymour reveal](#open-a-seymour-piece-the-reveal)
+- [Settings](#make-it-yours-settings)
+- [Useful commands](#useful-commands)
+- [Credits](#credits)
+
 ## The idea
 
 Every dyed leather piece in SkyBlock has a hex colour. ColorViewer compares it with the colours collectors look for and tells you how close it is: the closer, the better its tier (PERFECT, then T0 to T3 for Seymour pieces). It also recognises exotics and Crystal, Fairy, Spook, Glitched and Bleached pieces.
@@ -32,9 +44,9 @@ One list of every piece you are hunting, from your saved sets or added by hand, 
 
 ### Admire your collection: Hexpedia
 
-![Your pieces sorted as a rainbow](docs/images/hexpedia.png)
+![Your collection sorted as a rainbow](docs/images/hexpedia-collection.png)
 
-All your pieces laid out as items and sorted like a rainbow, with your sets side by side in their own tab. Hover one to see its hex and its grade.
+Your whole collection laid out as items and sorted like a rainbow, to see your colours at a glance. Hover a piece to see its hex and its grade.
 
 ### Open a Seymour piece: the reveal
 
@@ -61,3 +73,16 @@ Pick how colours are compared, how good pieces stand out in chests, how a new Se
 | `/cv locate <hex>` | Shows where a colour is in your storage |
 | `/cv clear` | Turns the highlights off |
 | `/cv help` | Explains everything else |
+
+## Credits
+
+ColorViewer builds on these projects. What it takes from each:
+
+| Project | Licence | What ColorViewer uses |
+| --- | --- | --- |
+| [SeymourAnalyzer](https://github.com/Schnerry/SeymourAnalyzerFabric) by Schnerry | GPL-3.0 | Its colour list (`colors.json`), downloaded at launch: every stage of each fade dye, and the target colours only it lists. Its tiers (a piece graded by ΔE to its closest colour) and their colours. The words a hex can spell, from its word weights. |
+| [NotEnoughUpdates repository](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) | MIT | Its dye files, read at launch: the colour of each dye, and both ends of each fade dye. |
+| [Hypixel API](https://api.hypixel.net) | | The list of SkyBlock items, to know which ones are leather armour. |
+| [xkcd colour survey](https://xkcd.com/color/rgb.txt) | CC0 | The colour names shown for exotic pieces and given to the fades you save. |
+
+ColorViewer is free software under the [GPL-3.0-or-later](LICENSE). It is not affiliated with Hypixel or Mojang.
