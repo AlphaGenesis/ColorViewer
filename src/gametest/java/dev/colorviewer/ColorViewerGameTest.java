@@ -169,6 +169,10 @@ public class ColorViewerGameTest implements FabricClientGameTest {
 		ctx.takeScreenshot("hexpedia-reversed");
 		click(ctx, 426, 18);
 		if (ctx.computeOnClient(mc -> HexpediaScreen.reversed)) throw new AssertionError("Gradient still reversed");
+		double[] away = at(ctx, 540, 200); // between the grid and its bar: nothing lit, no tooltip (the README's picture)
+		ctx.getInput().setCursorPos(away[0], away[1]);
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("hexpedia-collection");
 		double[] slotAt = at(ctx, 34, 56);
 		ctx.getInput().setCursorPos(slotAt[0], slotAt[1]);
 		ctx.waitTicks(3);
