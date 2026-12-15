@@ -99,6 +99,7 @@ final class Icons {
 		ICONS.put("moon", List.of(add(disc(12, 12, 9)), cut(disc(16.5, 8.5, 8))));
 		ICONS.put("copy", List.of(add(frame(3.5, 2.5, 15.5, 16.5, 2, 2.2)), cut(box(7, 6, 21.5, 22.5, 2.5)), add(box(8.5, 7.5, 20.5, 21.5, 2))));
 		ICONS.put("star", List.of(add(star())));
+		ICONS.put("dice", List.of(add(box(3, 3, 21, 21, 4)), cut(disc(8, 8, 1.9)), cut(disc(16, 8, 1.9)), cut(disc(12, 12, 1.9)), cut(disc(8, 16, 1.9)), cut(disc(16, 16, 1.9))));
 		ICONS.put("save", List.of(add(poly(3, 4.5, 4.5, 3, 17.5, 3, 21, 6.5, 21, 19.5, 19.5, 21, 4.5, 21, 3, 19.5)), cut(box(7, 3, 15, 8.5, 0.8)),
 			add(box(12, 4, 14, 7.5, 0)), cut(box(6.5, 12.5, 17.5, 21, 1.2))));
 		ICONS.put("trash", List.of(add(box(3.5, 4.6, 20.5, 7.2, 1)), add(box(9, 2.2, 15, 6, 1)), add(poly(5.2, 8.8, 18.8, 8.8, 17.6, 21.8, 6.4, 21.8)),

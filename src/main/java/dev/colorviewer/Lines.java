@@ -6,6 +6,8 @@ import dev.colorviewer.core.Family;
 import dev.colorviewer.core.Grade;
 import dev.colorviewer.core.Grade.Tier;
 import dev.colorviewer.core.Kind;
+import dev.colorviewer.core.ListMatch;
+import dev.colorviewer.core.Piece;
 import dev.colorviewer.core.Target;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -116,36 +118,61 @@ final class Lines {
 	 * ABS 4"; each ΔE in the colour of its tier.
 	 */
 	static MutableComponent distance(Grade g, String hex) {
-		MutableComponent out = text("", GRAY);
-		if (ColorViewer.config.bothDe) {
-			double[] p = ColorMath.lab(hex), q = ColorMath.lab(g.target().hex());
-			out.append(delta("ΔE(76)", ColorMath.de76(p, q), g)).append(text(" | ", GRAY)).append(delta("ΔE(2000)", ColorMath.de2000(p, q), g));
-		} else out.append(delta("ΔE", g.dE(), g));
-		return out.append(text(" | ABS " + g.abs(), GRAY));
+		return distance(hex, g.target().hex(), g.target().source() == Target.Source.FADE);
 	}
 
-	private static MutableComponent delta(String label, double d, Grade g) {
-		return text(String.format(Locale.ROOT, "%s %.2f", label, d), tierColor(Grade.tier(d, Grade.LIMITS), g.target().source() == Target.Source.FADE));
+	private static MutableComponent distance(String a, String b, boolean fade) {
+		MutableComponent out = text("", GRAY);
+		double[] p = ColorMath.lab(a), q = ColorMath.lab(b);
+		if (ColorViewer.config.bothDe) out.append(delta("ΔE(76)", ColorMath.de76(p, q), fade)).append(text(" | ", GRAY)).append(delta("ΔE(2000)", ColorMath.de2000(p, q), fade));
+		else out.append(delta("ΔE", ColorMath.deltaE(p, q), fade));
+		return out.append(text(" | ABS " + ColorMath.abs(a, b), GRAY));
+	}
+
+	private static MutableComponent delta(String label, double d, boolean fade) {
+		return text(String.format(Locale.ROOT, "%s %.2f", label, d), tierColor(Grade.tier(d, Grade.LIMITS), fade));
 	}
 
 	/**
-	 * Seymour pieces: "Closest : 330066 - Fairy - ΔE 7.24" (the hex in its own colour, the name in white, ΔE in its
-	 * tier's colour, the rest grey; both formulas and ABS when the cards show them) under the tooltip line that shows the piece's hex, else under the name.
+	 * Seymour pieces, three lines: "Hex : #BC7C67" in its own colour, in place of the one another mod shows, else under the name;
+	 * "Closest : 330066 - Fairy" (the hex in its own colour, the name in white); {@link #distance}. With Tab held, the
+	 * collection's closest pieces under them.
 	 */
 	static void tooltip(Analysis a, List<Component> lines) {
 		if (a == null || a.grade() == null || lines.isEmpty()) return;
 		Grade g = a.grade();
-		Pattern hex = Pattern.compile("(?i)(?<![0-9a-f])" + a.read().hex() + "(?![0-9a-f])");
+		String hex = a.read().hex();
+		Pattern shown = Pattern.compile("(?i)(?<![0-9a-f])" + hex + "(?![0-9a-f])");
 		int at = 1;
 		for (int i = 1; i < lines.size(); i++) {
-			if (hex.matcher(lines.get(i).getString()).find()) {
-				at = i + 1;
-				break;
-			}
+			String line = lines.get(i).getString();
+			if (!shown.matcher(line).find()) continue;
+			if (line.matches("(?i)[\\p{L} ]*:? *#?" + hex + " *")) lines.remove(at = i); // the hex alone: ours replaces it
+			else at = i + 1;
+			break;
 		}
-		lines.add(at, text("Closest : ", GRAY).append(text(g.target().hex(), Integer.parseInt(g.target().hex(), 16)))
-			.append(text(" - ", GRAY)).append(text(name(g.target()), 0xFFFFFF)).append(text(" - ", GRAY))
-			.append(ColorViewer.config.bothDe ? distance(g, a.read().hex()) : delta("ΔE", g.dE(), g))
-			.append(a.fake() ? text(" - Fake " + g.tier().name(), tierColor(g)) : Component.empty()));
+		List<Component> out = new ArrayList<>();
+		out.add(text("Hex : ", GRAY).append(colour("#" + hex, hex)));
+		out.add(text("Closest : ", GRAY).append(colour(g.target().hex(), g.target().hex())).append(text(" - ", GRAY)).append(text(name(g.target()), 0xFFFFFF)));
+		out.add(distance(g, hex).append(a.fake() ? text(" | Fake " + g.tier().name(), tierColor(g)) : Component.empty()));
+		if (InfoPanel.compare) out.addAll(compared(a));
+		lines.addAll(at, out);
+	}
+
+	/** Your 5 Seymour pieces closest to this one, itself left out: "#C47B60 | ΔE 5.87 | ABS 16 | Leggings". */
+	private static List<Component> compared(Analysis a) {
+		String hex = a.read().hex();
+		List<Piece> yours = Collection.all().stream().filter(p -> p.kind() == Kind.SEYMOUR && !p.uuid().equals(a.read().uuid())).toList();
+		List<Component> out = new ArrayList<>(List.of(text("——— Collection ———", GRAY)));
+		if (yours.isEmpty()) out.add(text("No other Seymour piece scanned", DIM));
+		for (ListMatch.Hit h : ListMatch.hits(new ListMatch.Want(hex, null), yours, Double.MAX_VALUE, false).stream().limit(5).toList()) {
+			String slot = h.piece().slot(), label = slot.equals("HELMET") ? "Hat" : slot.charAt(0) + slot.substring(1).toLowerCase(Locale.ROOT);
+			out.add(colour("#" + h.piece().hex(), h.piece().hex()).append(text(" | ", GRAY)).append(distance(hex, h.piece().hex(), false)).append(text(" | ", GRAY)).append(text(label, WHITE)));
+		}
+		return out;
+	}
+
+	private static MutableComponent colour(String s, String hex) {
+		return text(s, Integer.parseInt(hex, 16));
 	}
 }

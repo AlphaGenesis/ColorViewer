@@ -22,6 +22,16 @@ final class Config {
 	boolean patterns = true;
 	/** The reveal after a Seymour purchase, "Gamble" in Settings (off: a chat line instead). */
 	boolean animation = true;
+	/** In containers, a rare piece is marked in its colour; how (Highlight.STYLES: fill, circle, outline, contour), how opaque. */
+	boolean markers = true;
+	int markerStyle;
+	/** The marks' light (0.5 their colour, 1 white, 0 black) and opacity (0 hidden to 1), rare pieces' and your complete sets'. */
+	float rareLight = 0.5f, rareAlpha = 1, setLight = 0.5f, setAlpha = 1;
+	/** The pieces of your complete saved sets are marked in their own colour (rgb) instead. */
+	boolean setMarkers;
+	int setRgb = 0x00E5FF;
+	/** Your complete sets' pieces marked in setRgb; else (the default) each in its own colour. */
+	boolean setOwnRgb;
 	/** How the reveal shows the piece. */
 	RevealScreen.Style gamble = RevealScreen.Style.CHEST;
 	/** Kinds ticked in the scan screen last time. */
@@ -38,6 +48,10 @@ final class Config {
 	boolean bothDe;
 	/** Your own words to find in the hexes (HexPattern.custom), and whether fake ones (3 for E…) count. */
 	Set<String> words = new java.util.TreeSet<>();
+	/** The words switched off, the mod's or yours (HexPattern.off). */
+	Set<String> wordsOff = new java.util.TreeSet<>();
+	/** Every name a set has had: the dice never gives one of them again. */
+	Set<String> usedNames = new java.util.TreeSet<>();
 	boolean fakeWords = true;
 	/** The set builder only proposes pieces at most this far (ΔE) from the slot's colour. */
 	double builderMaxDe = 5;
@@ -84,6 +98,8 @@ final class Config {
 					if (c.custom == null) c.custom = new java.util.ArrayList<>();
 					if (c.profiles == null) c.profiles = new java.util.TreeSet<>();
 					if (c.words == null) c.words = new java.util.TreeSet<>();
+					if (c.wordsOff == null) c.wordsOff = new java.util.TreeSet<>();
+					if (c.usedNames == null) c.usedNames = new java.util.TreeSet<>();
 					if (c.waypoints == null) c.waypoints = new java.util.ArrayList<>();
 					if (c.built != null) {
 						c.built.forEach((p, names) -> names.forEach(n -> c.saved.computeIfAbsent(p, k -> new java.util.ArrayList<>())
@@ -103,6 +119,7 @@ final class Config {
 	void apply() {
 		dev.colorviewer.core.ColorMath.ciede2000 = !cie76;
 		dev.colorviewer.core.HexPattern.custom = words;
+		dev.colorviewer.core.HexPattern.off = wordsOff;
 		dev.colorviewer.core.HexPattern.fakes = fakeWords;
 	}
 

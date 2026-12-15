@@ -192,8 +192,12 @@ final class Dropdown {
 
 	void drawButton(GuiGraphicsExtractor g, int mx, int my) {
 		boolean over = overButton(mx, my);
-		if (primary) Ui.accent(g, x, y, w, H, over || open ? 1 : 0.5f);
-		else Ui.panel(g, x, y, w, H, 8, open ? Ui.ACCENT_SOFT : over ? Ui.GHOST_HOVER : Ui.GHOST, open || over ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
+		// Raised as the buttons; open, tinted orange and sunk.
+		float dy = Ui.button(g, x, y, w, H, 8, primary ? Ui.ORANGE : open ? Ui.mix(Ui.RAISED, Ui.ACCENT, 0.18f) : Ui.RAISED,
+			primary ? Ui.ORANGE_EDGE : open ? Ui.ACCENT_EDGE : Ui.RAISED_EDGE, over || open);
+		var pose = g.pose();
+		pose.pushMatrix();
+		pose.translate(0, dy);
 		int c = primary ? 0xFFFFFFFF : over || open ? 0xFFFFFFFF : Ui.TEXT, tx = x + 8;
 		if (icon != null) {
 			Icons.draw(g, icon, x + 7, y + 5.5f, 9, primary ? c : Ui.SOFT);
@@ -201,6 +205,7 @@ final class Dropdown {
 		}
 		Ui.text(g, Ui.fit(label.get(), Ui.BODY, x + w - 17 - tx), tx, y + 6, c);
 		Icons.draw(g, "chevron", x + w - 15, y + 5.5f, 9, primary ? c : Ui.SOFT);
+		pose.popMatrix();
 	}
 
 	void drawMenu(GuiGraphicsExtractor g, int mx, int my) {
@@ -279,7 +284,7 @@ final class Dropdown {
 					boolean on = (i == 1) == desc;
 					int bx = rx + 2 + i * (half + 2);
 					boolean in = mx >= bx && mx < bx + half && my >= ry + 3 && my < ry + 19;
-					if (on) Ui.accent(g, bx, ry + 3, half, 16, 0);
+					if (on) Ui.accent(g, bx, ry + 3, half, 16);
 					else Ui.panel(g, bx, ry + 3, half, 16, 7, in ? Ui.GHOST_HOVER : Ui.GHOST, Ui.FIELD_EDGE);
 					int c = on ? 0xFFFFFFFF : in ? Ui.TEXT : Ui.SOFT;
 					var text = Ui.fit(i == 0 ? "Ascending" : "Descending", Ui.BODY, half - 16);

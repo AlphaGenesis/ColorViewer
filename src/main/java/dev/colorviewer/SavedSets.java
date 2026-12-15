@@ -41,6 +41,7 @@ final class SavedSets {
 		Map<String, String> pieces = new LinkedHashMap<>();
 		for (Pick p : picks) if (keep.test(p)) pieces.put(p.slot(), p.piece().uuid());
 		all().add(new Saved(db, category, name, new LinkedHashMap<>(set.slotHex()), pieces, System.currentTimeMillis(), set.name()));
+		ColorViewer.config.usedNames.add(name);
 		ColorViewer.config.save();
 	}
 
@@ -92,6 +93,27 @@ final class SavedSets {
 		return pieces.values().removeIf(uuid) ? new Saved(s.db(), s.category(), s.name(), s.wanted(), pieces, s.at(), s.set()) : s;
 	}
 
+	/** The saved set with that piece of your collection in that slot. */
+	static void fill(Saved s, String slot, String uuid) {
+		int i = all().indexOf(s);
+		if (i < 0) return;
+		Map<String, String> pieces = new LinkedHashMap<>(s.pieces());
+		pieces.put(slot, uuid);
+		all().set(i, new Saved(s.db(), s.category(), s.name(), s.wanted(), pieces, s.at(), s.set()));
+		ColorViewer.config.save();
+	}
+
+	/** The pieces of s that other saved sets hold too: theirs no longer (those slots go back to missing). */
+	static void keep(Saved s) {
+		all().replaceAll(o -> o.equals(s) ? o : without(o, s.pieces().values()::contains));
+		ColorViewer.config.save();
+	}
+
+	/** The saved sets that hold a piece of s too (a piece is one set's only). */
+	static List<Saved> sharing(Saved s) {
+		return all().stream().filter(o -> !o.equals(s) && o.pieces().values().stream().anyMatch(u -> s.pieces().containsValue(u) && Collection.has(u))).toList();
+	}
+
 	/** Pieces deleted from the collection leave their sets too: scanned again later, they must not fill them by themselves. */
 	static void forget(Predicate<String> uuid) {
 		all().replaceAll(s -> without(s, uuid));
@@ -104,6 +126,8 @@ final class SavedSets {
 		if (i < 0 || get(s.db(), name) != null) return s;
 		Saved now = new Saved(s.db(), s.category(), name, s.wanted(), s.pieces(), s.at(), s.base());
 		all().set(i, now);
+		ColorViewer.config.usedNames.add(s.name());
+		ColorViewer.config.usedNames.add(name);
 		ColorViewer.config.save();
 		return now;
 	}

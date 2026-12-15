@@ -102,4 +102,16 @@ public final class ListMatch {
 		out.sort(Comparator.comparingDouble(h -> Double.isNaN(h.dE()) ? 0 : h.dE()));
 		return out;
 	}
+
+	/**
+	 * Of these pieces (already those that could fill it), the closest to hex that a missing row asks for: graded in one of
+	 * the tiers wanted or better (T1 wanted: T0 and perfect too), or with no tier wanted within maxDe; null for none.
+	 */
+	public static Piece owned(List<Piece> pieces, String hex, java.util.Set<Grade.Tier> tiers, double maxDe) {
+		int worst = tiers == null ? -1 : tiers.stream().mapToInt(Enum::ordinal).max().orElse(-1);
+		return pieces.stream().filter(p -> {
+			double dE = ColorMath.deltaE(hex, p.hex());
+			return worst < 0 ? dE <= maxDe : Grade.tier(dE, Grade.LIMITS).ordinal() <= worst;
+		}).min(Comparator.comparingDouble(p -> ColorMath.deltaE(hex, p.hex()))).orElse(null);
+	}
 }

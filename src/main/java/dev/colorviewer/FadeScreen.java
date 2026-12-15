@@ -49,9 +49,8 @@ import org.joml.Matrix3x2fStack;
  */
 final class FadeScreen extends PanelScreen {
 	private static final String[] NAMES = {"Helmet", "Chestplate", "Leggings", "Boots"};
-	private static final String BOUNTY = "Bounty";
 	/** Panels: left, middle, right (the preview); all from y 60 to 270. */
-	private static final int LX = 8, LW = 110, MX = 124, MW = 258, RX = 388, RW = 174, TOP = 70, BOTTOM = 264;
+	private static final int LX = 8, LW = 110, MX = 124, MW = 258, RX = 388, RW = 174, TOP = PanelScreen.TOP, BOTTOM = 264;
 	/** Mosaic: hexagon circumradius, columns, rows shown, centre of the first, steps between centres (odd rows half a step right). */
 	private static final float R = 16, HX = R * (float) Math.sqrt(3), HY = R * 1.5f;
 	private static final int COLS = 8, ROWS = 6;
@@ -97,8 +96,12 @@ final class FadeScreen extends PanelScreen {
 	private double dragX;
 	/** The cards' icons, and the pieces of their list. */
 	private static final int BLUE = 0xFF5AC8FA;
-	/** The custom fade just saved, named over the preview until it changes. */
+	/** The custom fade just saved (its name may still be changed), until another one is shown. */
 	private static String savedAs;
+	/** The name given to the fade shown, under it ("": its colours' when saved). */
+	private static String fadeName = "";
+	private EditBox nameBox;
+	private TextButton dice;
 	/** Footer: the tier toggles, right of the max ΔE; a palette's swatches per row. */
 	private static final int TIER_X = 300, PAL_COLS = (MW - 20) / 26, CHIP = (MW - 20) / 7;
 
@@ -117,8 +120,8 @@ final class FadeScreen extends PanelScreen {
 	private List<Slot> fade;
 	/** Smart fade: every fade found, and those of the bucket. */
 	private List<FadePlan.Found> found = List.of(), listed = List.of();
-	/** The preview's slots box: their step and height; save, Copy and Highlight under them; when it last copied. */
-	private static final int BOX_STEP = 37, BOX_H = 35, BOX_Y = TOP + 20;
+	/** The preview's slots box: their step and height; the fade's name, then save, Copy and Highlight under them; when it last copied. */
+	private static final int NAME_Y = TOP + 20, BOX_STEP = 39, BOX_H = 37, BOX_Y = TOP + 42, BTN_Y = BOX_Y + 4 * BOX_STEP;
 	private long copiedAt;
 	private EditBox hexBox;
 	/** Your hexes of the piece picked per family (the chips). */
@@ -173,12 +176,13 @@ final class FadeScreen extends PanelScreen {
 				return n == 0 ? t : t + " (" + count(n) + ")";
 			}, Look.TAB, () -> smartTab == smart, () -> {
 				smartTab = smart;
+				fadeName = "";
 				rebuildWidgets();
 			}).icon(smart ? "sparkle" : null, 0));
 			x += w + 4;
 		}
 		// The toolbar's right: (Seymour) the tags of the pieces used, the kind of armour, then whose pieces.
-		int kx = pw - 14 - 108 - 6 - 104;
+		int kx = RIGHT - 108 - 6 - 104;
 		Dropdown kind = drop(new Dropdown(kx, TOOL_Y, 104, null, () -> type.label, false)).width(150);
 		kind.head("Armour");
 		for (Db d : types()) {
@@ -204,7 +208,7 @@ final class FadeScreen extends PanelScreen {
 				}
 			}
 		}
-		Dropdown list = drop(new Dropdown(pw - 14 - 108, TOOL_Y, 108, "copy", () -> theirs.isEmpty() ? "Import list" : WHOSE[whose], true)).width(170)
+		Dropdown list = drop(new Dropdown(RIGHT - 108, TOOL_Y, 108, "copy", () -> theirs.isEmpty() ? "Import list" : WHOSE[whose], true)).width(170)
 			.action("Paste their list", "Copy their export first", this::paste);
 		if (!theirs.isEmpty()) {
 			list.head("Make fades with");
@@ -233,8 +237,14 @@ final class FadeScreen extends PanelScreen {
 				// On the wheel: it starts from the piece's colour, if it has one.
 				if (colours[at] != null) fromHex(colours[at]);
 				hexBox = field(CX + 12, HEX_Y + 5, CW - 16, 6, colours[at] == null ? "" : colours[at], s -> {
-					if (syncing || !s.matches("[0-9A-Fa-f]{6}")) return;
+					if (syncing || !s.matches("[0-9A-Fa-fxX]{6}")) return;
 					colours[at] = s.toUpperCase(Locale.ROOT);
+					if (colours[at].contains("X")) {
+						// A pattern (0x0x0x): the piece closest to it within the max ΔE, else only its shade on the wheel.
+						Piece p = owned.matching(s, Catalog.SLOTS.get(at), ColorViewer.config.builderMaxDe);
+						colours[at] = p != null ? p.hex() : FadePlan.middle(s);
+						toast(p != null ? "Closest piece: #" + p.hex() : "No piece within " + SetsScreen.format(ColorViewer.config.builderMaxDe) + " ΔE: only the shade");
+					}
 					fromHex(colours[at]);
 					refresh(false);
 				});
@@ -252,15 +262,23 @@ final class FadeScreen extends PanelScreen {
 			}).icon(d == 1 ? "sun" : "moon", 0));
 			x += w + 5;
 		}
-		// The preview's view, top left: the slots, or a 3D figure (in a world only: it is drawn as an entity).
-		if (Minecraft.getInstance().level != null) addRenderableWidget(new TextButton(RX + 6, TOP + 5, 24, 14, () -> view3d ? "2D" : "3D", Look.GHOST, null, () -> view3d = !view3d));
-		// Under the fade shown: save it (the icon, yellow; green once saved), clear the colours picked (Custom), copy its command, outline its pieces in your containers.
-		int by = BOX_Y + 4 * BOX_STEP + 2;
+		// The preview's view, top right: the slots, or a 3D figure (in a world only: it is drawn as an entity).
+		if (Minecraft.getInstance().level != null) addRenderableWidget(new TextButton(RX + RW - 30, TOP + 5, 24, 14, () -> view3d ? "2D" : "3D", Look.GHOST, null, () -> view3d = !view3d));
+		// Over the fade shown: its name, and the dice: another one from its colours. Once saved, both rename the set.
+		nameBox = field(RX + 12, NAME_Y + 5, RW - 40, 48, fadeName, s -> {
+			fadeName = s.strip();
+			if (savedAs != null && !fadeName.equals(savedAs) && SetsScreen.rename(type, savedAs, fadeName)) savedAs = fadeName;
+		});
+		dice = addRenderableWidget(new TextButton(RX + RW - 24, NAME_Y + 1, 16, 16, "", Look.GHOST, null,
+			() -> SetsScreen.roll(type, nameBox, shown().stream().map(s -> s == null ? null : s.hex()).toList())).icon("dice", 0));
+		// Then save it (the icon, yellow; green once saved), clear the colours picked (Custom), copy its command, outline its pieces in your containers.
+		int by = BTN_Y;
 		addRenderableWidget(new TextButton(RX + 8, by, 20, 20, "", Look.GHOST, null, this::save).icon("save", () -> savedAs != null ? Ui.GOOD : Ui.GOLD));
 		x = RX + 32;
 		if (!smartTab) {
 			addRenderableWidget(new TextButton(x, by, 20, 20, "", Look.GHOST, null, () -> {
 				java.util.Arrays.fill(colours, null);
+				fadeName = "";
 				mosaicRow = 0;
 				rebuildWidgets();
 			}).icon("trash", () -> java.util.Arrays.stream(colours).allMatch(Objects::isNull) ? Ui.HINT : Ui.BAD_TEXT));
@@ -333,20 +351,13 @@ final class FadeScreen extends PanelScreen {
 			});
 		}
 
-		/** Its hex's pattern, as the tags name it ("Paired", "Word", "Has a word"…), or null. */
-		static String pattern(String hex) {
-			if (hex.length() != 6) return null;
-			String p = dev.colorviewer.core.HexPattern.of(hex);
-			if (p == null) return null;
-			// A word, whole, with digits for letters, or inside (BEEF, CAFE…).
-			if (Character.isUpperCase(p.charAt(p.length() - 1))) return p.startsWith("Fake ") ? "Fake word" : p.length() == 6 ? "Word" : "Has a word";
-			return Character.toUpperCase(p.charAt(0)) + p.substring(1);
-		}
-
-		/** A piece the fades may use: no tag ticked (all of them), or its tier or its pattern is ticked. */
+		/** A piece the fades may use: no tag ticked (all of them), or its tier, its pattern or its word is ticked. */
 		private static boolean allowed(Piece p) {
-			String pat = pattern(p.hex());
-			return tags.isEmpty() || tags.contains(tier(p)) || pat != null && tags.contains(pat);
+			if (tags.isEmpty() || tags.contains(tier(p))) return true;
+			String pattern = dev.colorviewer.core.HexPattern.pattern(p.hex());
+			var w = p.hex().length() == 6 ? dev.colorviewer.core.HexPattern.word(p.hex()) : null;
+			// A word with digits for letters, whole, or inside (BEEF, CAFE…).
+			return pattern != null && tags.contains(pattern) || w != null && tags.contains(w.fake() ? "Fake word" : w.word().length() == 6 ? "Word" : "Has a word");
 		}
 
 		/** Keeps the fade shown in its kind's Custom sets, saved with the pieces you own: the others wait on the Wanted list, one of theirs in its own hex. */
@@ -362,35 +373,30 @@ final class FadeScreen extends PanelScreen {
 				slots.put(Catalog.SLOTS.get(j), yours == null ? s.hex() : s.want());
 				picks.add(new dev.colorviewer.core.SetBuilder.Pick(Catalog.SLOTS.get(j), yours, yours == null ? Double.NaN : ColorMath.deltaE(yours.hex(), s.want())));
 			}
-			String base = "Fade " + type.colourName(slots.values().iterator().next()) + " → " + type.colourName(slots.values().stream().reduce((a, b) -> b).orElseThrow()), name = base;
-			for (int k = 2; taken(name); k++) name = base + " " + k;
+			String base = !fadeName.isEmpty() ? fadeName : "Fade " + type.colourName(slots.values().iterator().next()) + " → " + type.colourName(slots.values().stream().reduce((a, b) -> b).orElseThrow()), name = base;
+			for (int k = 2; SetsScreen.taken(type, name); k++) name = base + " " + k;
 			ColorViewer.config.custom.add(new Config.Custom(type, name, slots));
 			SavedSets.save(type, SetsScreen.CUSTOM, new dev.colorviewer.core.Catalog.ArmorSet(name, SetsScreen.CUSTOM, slots), name, picks, k -> k.piece() != null);
 			rebuildWidgets(); // its pieces are taken: no other fade is made with them
 			fade = shown;
 			smartAt = -1;
 			savedAs = name;
+			nameBox.setValue(name);
+			nameBox.moveCursorToStart(false); // a long name shows from its start
 			long missing = picks.stream().filter(p -> p.piece() == null).count();
-			toast(missing == 0 ? "Saved" : "Saved. " + pieces(missing) + " to find in List › Wanted");
+			toast(missing == 0 ? "Saved" : "Saved. " + pieces(missing) + " to find in List › Missing");
 		}
 
-		private static boolean taken(String name) {
-			return ColorViewer.config.custom.stream().anyMatch(c -> c.db() == type && c.name().equals(name));
+	/** Another fade than the one saved is shown from now on: without a name. */
+	private void unsaved() {
+		if (savedAs == null) return;
+		savedAs = null;
+		nameBox.setValue("");
 	}
 
 	/** Footer: the max ΔE (SetsScreen.maxDe, both tabs) at MAX_X, its track SL_W wide; Smart fade's direction card from DIR_X. */
 	private static final int SL_W = 200, MAX_X = 18;
 	private static final int FOOT_Y = 272, FOOT_H = 52, DIR_X = 314, DIR_W = RX + RW - DIR_X;
-
-	private EditBox field(int x, int y, int w, int max, String value, java.util.function.Consumer<String> onChange) {
-		EditBox b = new EditBox(font, x, y, w, 10, Component.literal("field"));
-		b.setBordered(false);
-		b.setMaxLength(max);
-		b.setTextColor(Ui.TEXT);
-		b.setValue(value);
-		b.setResponder(onChange);
-		return addRenderableWidget(b);
-	}
 
 	/** Clicking ({@code which} 0) or dragging (5) on the max ΔE slider sets it under the mouse, by tenths. Returns 5, 0 if not on it. */
 	private int slide(double x, double y, int which) {
@@ -404,7 +410,7 @@ final class FadeScreen extends PanelScreen {
 
 	/** The fade shown and, with {@code all}, the mosaic's counts or the smart search too. */
 	private void refresh(boolean all) {
-		savedAs = null;
+		unsaved();
 		if (smartTab) {
 			if (!all) return;
 			found = found();
@@ -414,7 +420,9 @@ final class FadeScreen extends PanelScreen {
 			listed = found.stream().filter(f -> (bucket == 0 || bucketOf(f) == bucket) && (shade < 0 || familyOf(f) == shade)).toList();
 			smartAt = Math.clamp(smartAt, 0, Math.max(0, listed.size() - 1));
 			listTop = Math.clamp(listTop, 0, Math.max(0, listed.size() - listRows()));
+			List<Slot> was = fade;
 			fade = listed.isEmpty() ? null : listed.get(smartAt).slots();
+			if (!Objects.equals(was, fade)) nameBox.setValue(""); // another fade: not its name
 			return;
 		}
 		if (all && !custom[at]) {
@@ -519,8 +527,8 @@ final class FadeScreen extends PanelScreen {
 			else mosaic(g, mx, my);
 		}
 		preview(g, mx, my);
-		if (mx >= RX + 8 && mx < RX + 28 && my >= BOX_Y + 4 * BOX_STEP + 2 && my < BOX_Y + 4 * BOX_STEP + 22) Ui.hover = savedAs != null ? "Saved: " + savedAs : "Save set";
-		else if (!smartTab && mx >= RX + 32 && mx < RX + 52 && my >= BOX_Y + 4 * BOX_STEP + 2 && my < BOX_Y + 4 * BOX_STEP + 22) Ui.hover = "Clear every colour picked";
+		if (mx >= RX + 8 && mx < RX + 28 && my >= BTN_Y && my < BTN_Y + 20) Ui.hover = savedAs != null ? "Saved" : "Save set";
+		else if (!smartTab && mx >= RX + 32 && mx < RX + 52 && my >= BTN_Y && my < BTN_Y + 20) Ui.hover = "Clear every colour picked";
 		// Footer, both tabs: how far a piece may be from the colour its slot wants (Smart fade finds what Custom would make).
 		Ui.panel(g, 8, FOOT_Y, 300, FOOT_H, 14, Ui.CARD, Ui.CARD_EDGE);
 		SetsScreen.maxDe(g, MAX_X, FOOT_Y + 14, mx, my, dragging == 5, type.tiers());
@@ -641,7 +649,7 @@ final class FadeScreen extends PanelScreen {
 		Ui.panel(g, CX, HEX_Y, CW, 18, 5, Ui.FIELD, hexBox.isFocused() ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
 		Ui.text(g, Ui.t("#", Ui.BOLD), CX + 5, HEX_Y + 5, Ui.DIM);
 		if (c == null) {
-			Ui.wrap(g, "Click the wheel", Ui.SMALL, CX + CW / 2f, top + 88, CW, Ui.MUTED);
+			Ui.wrap(g, "Click the wheel or type 0x0x0x", Ui.SMALL, CX + CW / 2f, top + 88, CW, Ui.MUTED);
 			return;
 		}
 		Ui.text(g, Ui.fit("Light " + Math.round(light * 100) + " %", Ui.SMALL, CW), CX, top + 88, Ui.MUTED);
@@ -777,11 +785,16 @@ final class FadeScreen extends PanelScreen {
 	private void preview(GuiGraphicsExtractor g, int mx, int my) {
 		Ui.panel(g, RX, TOP, RW, BOTTOM - TOP, 14, Ui.CARD, Ui.CARD_EDGE);
 		List<Slot> s = shown();
-		// The colours side by side in the middle, to see the fade at a glance (the 3D button is top left).
+		nameBox.visible = dice.visible = !s.isEmpty();
+		if (nameBox.visible) {
+			Ui.panel(g, RX + 8, NAME_Y + 1, RW - 34, 16, 5, Ui.FIELD, nameBox.isFocused() ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
+			if (nameBox.getValue().isEmpty()) Ui.text(g, Ui.t("Its name", Ui.SMALL), RX + 12, NAME_Y + 5, Ui.HINT);
+		}
+		// The colours side by side in the middle, to see the fade at a glance (the 3D button is top right).
 		for (int j = 0; j < s.size(); j++) if (s.get(j) != null) Ui.swatch(g, RX + RW / 2f - 21 + j * 11, TOP + 8, 9, 9, s.get(j).hex());
 		if (s.isEmpty()) {
 			String hint = smartTab ? "No fade to show." : "Pick the first and last colours.";
-			Ui.text(g, Ui.t(hint, Ui.SMALL), RX + 8, TOP + 26, Ui.MUTED);
+			Ui.text(g, Ui.t(hint, Ui.SMALL), RX + 8, BOX_Y, Ui.MUTED);
 			return;
 		}
 		if (view3d && Minecraft.getInstance().level != null) {
@@ -804,7 +817,7 @@ final class FadeScreen extends PanelScreen {
 			return;
 		}
 		Piece p = slot.piece();
-		boolean wanted = p == null && Bounty.get(type, BOUNTY, Catalog.SLOTS.get(j), slot.want()) != null, over = inBox(mx, my, y);
+		boolean wanted = p == null && Bounty.get(type, Bounty.FROM_FADE, Catalog.SLOTS.get(j), slot.want()) != null, over = inBox(mx, my, y);
 		int edge = p != null ? Ui.CARD_EDGE : wanted ? Ui.GOOD_EDGE : Ui.BAD;
 		Ui.panel(g, RX + 4, y, RW - 8, BOX_H, 6, Ui.GHOST, edge);
 		Ui.item(g, Ui.leather(j, slot.hex()), RX + 9, y + 3.5f, 1.75f);
@@ -825,17 +838,17 @@ final class FadeScreen extends PanelScreen {
 			line = (isTheirs(p) ? "theirs" : "owned") + (smartTab || off < 0.05 ? "" : " · ΔE " + SetsScreen.format(Math.round(off * 10) / 10.0));
 			color = isTheirs(p) ? BLUE : Ui.GOOD_TEXT;
 		} else {
-			line = wanted ? "in Bounty list" : "not owned";
+			line = wanted ? "on Missing" : "not owned";
 			color = wanted ? Ui.GOOD_TEXT : Ui.BAD_TEXT;
 		}
-		Ui.text(g, Ui.fit(line, Ui.SMALL, RW - 50), RX + 40, y + 24, color);
+		Ui.text(g, Ui.fit(line, Ui.SMALL, RW - 50), RX + 40, y + 23, color);
 		if (p == null && over) {
 			// Over a missing piece: "+" to add it, "−" to take it off.
-			Ui.round(g, RX + 40, y + 2, RW - 46, BOX_H - 4, 5, wanted ? Ui.GOOD_BG : Ui.BAD_BG);
+			Ui.round(g, RX + 40, y + 4, RW - 46, BOX_H - 8, 5, wanted ? Ui.GOOD_BG : Ui.BAD_BG);
 			int c = wanted ? Ui.GOOD_TEXT : Ui.BAD_TEXT;
-			Ui.round(g, RX + 46, y + 20, 9, 2, 0, c);
-			if (!wanted) Ui.round(g, RX + 49.5f, y + 16.5f, 2, 9, 0, c);
-			Ui.text(g, Ui.fit(wanted ? "Remove from Bounty list" : "Add to Bounty list", Ui.SMALL, RW - 68), RX + 60, y + 18, c);
+			Ui.round(g, RX + 46, y + 16.5f, 9, 2, 0, c);
+			if (!wanted) Ui.round(g, RX + 49.5f, y + 13, 2, 9, 0, c);
+			Ui.text(g, Ui.fit(wanted ? "Remove from Missing" : "Add to Missing", Ui.SMALL, RW - 68), RX + 60, y + 14, c);
 		}
 	}
 
@@ -934,13 +947,13 @@ final class FadeScreen extends PanelScreen {
 		for (int j = 0; j < shown.size(); j++) {
 			if (view3d || shown.get(j) == null || shown.get(j).piece() != null || !inBox(x, y, BOX_Y + j * BOX_STEP)) continue;
 			String slot = Catalog.SLOTS.get(j), want = shown.get(j).want();
-			Bounty.Entry e = Bounty.get(type, BOUNTY, slot, want);
+			Bounty.Entry e = Bounty.get(type, Bounty.FROM_FADE, slot, want);
 			if (e != null) Bounty.remove(e);
 			else if (type.tiers()) {
 				// The one tier the max ΔE reaches (T2 at 5), not all three.
 				Tier t = Grade.tier(ColorViewer.config.builderMaxDe, Grade.LIMITS);
-				Bounty.toggle(type, BOUNTY, slot, Bounty.SEYMOUR_BY_SLOT.get(slot), want, t == Tier.PERFECT ? Tier.T0 : t == Tier.T3 ? Tier.T2 : t);
-			} else Bounty.toggleAny(type, BOUNTY, slot, type.label + " " + NAMES[j], want); // no tiers beyond Seymour
+				Bounty.toggle(type, Bounty.FROM_FADE, slot, Bounty.SEYMOUR_BY_SLOT.get(slot), want, t == Tier.PERFECT ? Tier.T0 : t == Tier.T3 ? Tier.T2 : t);
+			} else Bounty.toggleAny(type, Bounty.FROM_FADE, slot, type.label + " " + NAMES[j], want); // no tiers beyond Seymour
 			return true;
 		}
 		if (smartTab) {
@@ -964,7 +977,8 @@ final class FadeScreen extends PanelScreen {
 			if (x >= MX + 4 && x < MX + MW - 4 && y >= LIST_Y && i < Math.min(listed.size(), listTop + listRows())) {
 				smartAt = i;
 				fade = listed.get(i).slots();
-				savedAs = null;
+				unsaved();
+				nameBox.setValue("");
 				return true;
 			}
 			return false;

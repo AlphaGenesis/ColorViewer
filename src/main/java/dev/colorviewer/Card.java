@@ -22,8 +22,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The card of one piece, drawn in the info window and in the Seymour reveal (units of the current pose).
- * Header: the item, its name and hex; on the right the chips stacked: tier, Fade, hex pattern (Seymour) or the kind
- * (others). Body: the ΔE formula, the closest colour's hex and name with its ΔE (in its tier's colour) and ABS under it, the
+ * Header: the item, its name and hex; on the right, by the name its tier and Fade (Seymour) or its kind (others), by the
+ * hex its pattern and its word. Body: the ΔE formula, the closest colour's hex and name with its ΔE (in its tier's colour) and ABS under it, the
  * others close to it the same way while Shift is held, then family, date and cleanliness (other kinds). As narrow as its
  * content allows; the thick border wears the tier's colour (Seymour) or the kind's colour.
  */
@@ -57,9 +57,9 @@ final class Card {
 	/** The widest of the header, the closest row, the Shift rows and the cleanliness rows, within MIN_W..MAX_W. */
 	static int width(Analysis a) {
 		String hex = a.read().hex();
-		int chipW = chips(a).stream().mapToInt(c -> chipWidth(c.text())).max().orElse(0);
 		int nameW = Ui.width(Ui.t(a.read().name(), Ui.BOLD)) + (Collection.has(a.read().uuid()) ? 14 : 0);
-		int need = 30 + Math.max(nameW, hex == null ? 0 : 16 + Ui.width(Ui.t("#" + hex, Ui.BODY))) + 10 + chipW + 10;
+		List<List<Chip>> chips = chips(a);
+		int need = 30 + Math.max(nameW + rowWidth(chips.get(0)), (hex == null ? 0 : 16 + Ui.width(Ui.t("#" + hex, Ui.BODY))) + rowWidth(chips.get(1))) + 20;
 		for (Grade c : closest(a)) need = Math.max(need, 38 + Math.max(Ui.width(CLOSEST) + colourWidth(c.target()), Ui.width(Lines.distance(c, hex))));
 		if (a.named() != null) need = Math.max(need, 38 + colourWidth(a.named()));
 		if (a.clean() != null) {
@@ -78,8 +78,8 @@ final class Card {
 		boolean perfect = grade != null && grade.tier() == Tier.PERFECT;
 		int border = grade != null ? tierRgb(grade) : 0xFF000000 | a.kind().rgb;
 		String hex = a.read().hex();
-		List<Chip> chips = chips(a);
-		int head = Math.max(36, 9 + 13 * chips.size()); // chips 13 apart from y + 7
+		List<List<Chip>> chips = chips(a);
+		int head = 36;
 		int h = head + 4;
 		List<Runnable> body = new ArrayList<>();
 
@@ -143,10 +143,10 @@ final class Card {
 			Ui.round(g, x + B, y + B, w - 2 * B, head - B, 8, perfect ? Ui.GOLD_BG : Ui.GHOST);
 			if (!body.isEmpty()) Ui.hline(g, x + B, y + head, w - 2 * B, Ui.mix(Ui.SOLID, border, 0.5f));
 			if (stack != null) g.item(stack, x + 9, y + 10);
-			int right = x + w - 10, firstW = 0;
-			for (int i = 0; i < chips.size(); i++) {
-				int cw = chipRight(g, chips.get(i).text(), right, y + 7 + 13 * i, chips.get(i).argb());
-				if (i == 0) firstW = cw; // only the first chip shares a row with the name
+			int right = x + w - 10, firstW = rowWidth(chips.get(0));
+			for (int i = 0; i < 2; i++) {
+				float cx = right - rowWidth(chips.get(i));
+				for (Chip c : chips.get(i)) cx += Ui.tag(g, c.text(), cx, y + 7 + 13 * i, c.argb()) + CHIP_GAP;
 			}
 			boolean saved = Collection.has(a.read().uuid());
 			Component n = Ui.fit(a.read().name(), Ui.BOLD, right - firstW - 8 - (x + 30) - (saved ? 14 : 0));
@@ -154,15 +154,15 @@ final class Card {
 			if (saved) Ui.check(g, x + 35 + Ui.width(n), y + 9.5f, 1, Ui.GOOD); // a scan recorded it
 			if (hex != null) {
 				Ui.swatch(g, x + 30, y + 20, 12, 9, hex);
-				Ui.text(g, Ui.t("#" + hex, Ui.BODY), x + 46, y + 20, HexPattern.word(hex) != null ? Ui.GOOD : Ui.SOFT); // a word hex in green
+				Ui.text(g, Ui.t("#" + hex, Ui.BODY), x + 46, y + 20, BountyScreen.hexColor(hex));
 			}
 			body.forEach(Runnable::run);
 		}
 		return h;
 	}
 
-	/** Tier, Fade and hex pattern for Seymour; the kind for the others. */
-	private static List<Chip> chips(Analysis a) {
+	/** Two rows: by the name the tier and Fade for Seymour, the kind for the others; by the hex its pattern and its word (Seymour). */
+	private static List<List<Chip>> chips(Analysis a) {
 		Grade grade = a.grade();
 		Kind kind = a.kind();
 		String hex = a.read().hex();
@@ -171,16 +171,26 @@ final class Card {
 			chips.add(new Chip((a.fake() ? "Fake " : "") + (grade.tier() == Tier.PERFECT ? "PERFECT" : grade.tier().name()), tierRgb(grade)));
 			if (grade.target().source() == Source.FADE) chips.add(new Chip("Fade", tierRgb(grade)));
 		}
-		Chip pattern = kind == Kind.SEYMOUR && hex != null ? pattern(hex) : null;
-		if (pattern != null) chips.add(pattern);
 		if (kind != Kind.SEYMOUR) chips.add(new Chip(kind.label.toUpperCase(Locale.ROOT), 0xFF000000 | kind.rgb));
-		return chips;
+		return List.of(chips, kind == Kind.SEYMOUR && hex != null ? patterns(hex) : List.of());
 	}
 
-	/** A hex's pattern as a chip, a word's in green (Ui.tag fills it); null without one, or with the patterns off. */
-	static Chip pattern(String hex) {
-		String p = hex.length() == 6 && ColorViewer.config.patterns ? HexPattern.of(hex) : null;
-		return p == null ? null : new Chip(Character.toUpperCase(p.charAt(0)) + p.substring(1), Character.isUpperCase(p.charAt(p.length() - 1)) ? Ui.GOOD : Ui.ACCENT);
+	private static final int CHIP_GAP = 3;
+
+	/** Chips side by side. */
+	private static int rowWidth(List<Chip> row) {
+		return row.stream().mapToInt(c -> chipWidth(c.text()) + CHIP_GAP).sum() - (row.isEmpty() ? 0 : CHIP_GAP);
+	}
+
+	/** A hex's pattern then its word (in green: Ui.tag fills it), each as a chip; none with the patterns off. */
+	static List<Chip> patterns(String hex) {
+		List<Chip> out = new ArrayList<>();
+		if (hex.length() != 6 || !ColorViewer.config.patterns) return out;
+		String pattern = HexPattern.pattern(hex);
+		HexPattern.Word word = HexPattern.word(hex);
+		if (pattern != null) out.add(new Chip(pattern, Ui.PATTERN));
+		if (word != null) out.add(new Chip(word.toString(), Ui.GOOD));
+		return out;
 	}
 
 	private static int chipWidth(String s) {
@@ -234,11 +244,6 @@ final class Card {
 		int sy = y + h;
 		body.add(() -> Ui.hline(g, x + 8, sy, w - 16, Ui.CARD_EDGE));
 		return h + 6;
-	}
-
-	/** A chip in its colour whose right edge is at right; returns its width. */
-	private static int chipRight(GuiGraphicsExtractor g, String s, int right, int y, int argb) {
-		return Ui.tag(g, s, right - chipWidth(s), y, argb);
 	}
 
 	/** Its swatch, "Closest : #330066 - Fairy", and under it how far it is from the piece's hex (Lines.distance). */

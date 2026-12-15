@@ -57,6 +57,10 @@ final class RevealScreen extends Screen {
 	final int target;
 	private final float jitter;
 	private boolean opened, done;
+	/** Where a preview goes back to, a moment after the card is up (null: the game, on a click). */
+	static net.minecraft.client.gui.screens.Screen back;
+	/** How long a preview's card stays up before it goes back. */
+	private static final float HOLD = 1.5f;
 	/** The chest: when it stops shaking (the others: when they stop), opens, and the card rises. */
 	private final float shakeEnd, openEnd, cardStart, cardEnd;
 	/** The colour last under the marker (a tick each time it changes); the roulette texture's size in pixels (0: not made). */
@@ -330,6 +334,19 @@ final class RevealScreen extends Screen {
 	public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
 		if (t() > 0.3f) onClose();
 		return true;
+	}
+
+	@Override
+	public void onClose() {
+		var to = back;
+		back = null;
+		if (to != null) minecraft.gui.setScreen(to);
+		else super.onClose();
+	}
+
+	@Override
+	public void tick() {
+		if (back != null && done && t() > cardEnd + HOLD) onClose();
 	}
 
 	@Override

@@ -29,6 +29,8 @@ final class Ui {
 	static final int WARN = 0xFFFBBF24, WARN_BG = 0xFF2A2214, WARN_EDGE = 0xFF4D3B16;
 	static final int GOLD = 0xFFFFD700, GOLD_BG = 0xFF2B2510, GOLD_EDGE = 0xFF6B5A12;
 	static final int ACCENT = 0xFFFF8A1F, ACCENT_SOFT = mix(PANEL, ACCENT, 0.16f), ACCENT_EDGE = mix(PANEL, ACCENT, 0.44f);
+	/** Hex patterns (Paired, AxBxCx…): far from every tier's colour. */
+	static final int PATTERN = 0xFFA855F7;
 	/** Marks: something is ready. */
 	static final int RED = 0xFFEF4444;
 
@@ -210,15 +212,66 @@ final class Ui {
 		g.blit(RenderPipelines.GUI_TEXTURED, disc, rt - c, b - c, c, c, c, c, 2 * c, 2 * c, bottom);
 	}
 
-	/** The accent as the buttons wear it: a rounded gradient, bright orange at the top, deep at the bottom, with a soft halo. */
-	static void accent(GuiGraphicsExtractor g, float x, float y, float w, float h, float glow) {
-		if (glow > 0) {
-			// A soft orange halo, wider and fainter outwards.
-			round(g, x - 2.5f, y - 1.5f, w + 5, h + 4, 12, alpha(ACCENT, 0.08f * glow));
-			round(g, x - 1.2f, y - 0.6f, w + 2.4f, h + 2, 10, alpha(ACCENT, 0.14f * glow));
-		}
+	/** The accent, as what is chosen wears it: a rounded gradient, bright orange at the top, deep at the bottom, lit along its top. */
+	static void accent(GuiGraphicsExtractor g, float x, float y, float w, float h) {
 		gradient(g, x, y, w, h, 8, 0xFFFF9A34, 0xFFEE6A10);
-		round(g, x + 2, y, w - 4, 1 / k, 0, alpha(0xFFFFFFFF, 0.25f)); // light on its top edge
+		round(g, x + 3, y, w - 6, 1 / k, 0, alpha(0xFFFFFFFF, 0.3f));
+	}
+
+	/** A button's face: dark, or orange (the main thing, what is chosen); their edges. */
+	static final int RAISED = 0xFF2C2A36, RAISED_EDGE = 0x2EFFFFFF, ORANGE = 0xFFFF8E26, ORANGE_EDGE = 0x66FFD2A8;
+	/** Where a button's face sits flat over its rim; how much of the rim shows: at rest (raised), under the mouse (it sinks), pressed (all the way). */
+	static final float RIM = 1, RIM_UP = 2.5f, RIM_HOVER = 0.5f, RIM_PRESS = 0;
+	/** The hover and press of buttons their screens draw, eased, by where they are. */
+	private static final java.util.Map<Long, Ease[]> EASES = new java.util.HashMap<>();
+	/** When the mouse last went down on a screen of the mod: the button under it sinks, even for a quick click. */
+	static long pressedAt;
+
+	/** As below, eased from whether the mouse is on it (and pressed). */
+	static float button(GuiGraphicsExtractor g, float x, float y, float w, float h, float r, int fill, int edge, boolean over) {
+		float[] e = eased(x, y, w, over);
+		return button(g, x, y, w, h, r, fill, edge, e[0], e[1]);
+	}
+
+	/** Under the mouse and pressed, eased (0 to 1), for the button at (x, y), w wide. */
+	private static float[] eased(float x, float y, float w, boolean over) {
+		if (EASES.size() > 400) EASES.clear(); // rows scrolled away
+		Ease[] e = EASES.computeIfAbsent((long) Math.round(x * 2) << 42 ^ (long) Math.round(y * 2) << 21 ^ Math.round(w * 2), key -> new Ease[] {new Ease(), new Ease()});
+		boolean down = over && (Minecraft.getInstance().mouseHandler.isLeftPressed() || System.nanoTime() - pressedAt < 150_000_000L);
+		return new float[] {e[0].to(over ? 1 : 0, 0.06f), e[1].to(down ? 1 : 0, 0.03f)};
+	}
+
+	/**
+	 * A raised button in the box x, y, w, h (corner r): its face in fill, lit at the top and darker at the bottom, with its edge
+	 * and a light line along its top, over its rim (the fill in shade) and a soft shadow. Under the mouse (hover 0 to 1) it
+	 * sinks, less of the rim showing; pressed (0 to 1) it sinks all the way. Returns how far to move what is on it (drawn as for
+	 * the whole box).
+	 */
+	static float button(GuiGraphicsExtractor g, float x, float y, float w, float h, float r, int fill, int edge, float hover, float press) {
+		float rim = RIM_UP + (RIM_HOVER - RIM_UP) * hover;
+		rim += (RIM_PRESS - rim) * press;
+		int base = 0xFF000000 | fill;
+		float fh = h - RIM, top = y + RIM - rim;
+		for (int i = 2; i >= 0; i--) round(g, x - i * 0.6f, y + RIM + 0.6f + i * 0.5f + rim * 0.3f, w + i * 1.2f, fh, r + i, 0x26000000);
+		panel(g, x, y + RIM, w, fh, r, mix(base, 0xFF000000, 0.5f), alpha(edge, 0.7f));
+		gradient(g, x, top, w, fh, r, mix(base, 0xFFFFFFFF, 0.06f + 0.10f * hover), mix(base, 0xFF000000, 0.12f - 0.08f * hover));
+		outline(g, x, top, w, fh, r, mix(edge, 0xFFFFFFFF, 0.25f * hover));
+		round(g, x + r * 0.6f + 1, top + 1 / k, w - r * 1.2f - 2, 1 / k, 0, alpha(0xFFFFFFFF, 0.12f + 0.16f * hover));
+		return top - y - RIM / 2f;
+	}
+
+	/** A round button centred on (cx, cy), radius r, as {@link #button}: returns how far to move what is on it. */
+	static float roundButton(GuiGraphicsExtractor g, float cx, float cy, float r, int fill, int edge, boolean over) {
+		float[] e = eased(cx - r, cy - r, 2 * r, over);
+		float rim = RIM_UP + (RIM_HOVER - RIM_UP) * e[0];
+		rim += (RIM_PRESS - rim) * e[1];
+		int base = 0xFF000000 | fill;
+		float fy = cy + RIM / 2f - rim;
+		circle(g, cx, cy + RIM / 2f + 0.8f + rim * 0.3f, r + 0.6f, 0x40000000);
+		circle(g, cx, cy + RIM / 2f, r, mix(base, 0xFF000000, 0.5f));
+		circle(g, cx, fy, r, mix(base, 0xFFFFFFFF, 0.06f + 0.12f * e[0]));
+		ring(g, cx, fy, r, mix(edge, 0xFFFFFFFF, 0.25f * e[0]));
+		return fy - cy;
 	}
 
 	/** A slightly rounded rectangle filled from {@code top} to {@code bottom}. */
@@ -243,19 +296,6 @@ final class Ui {
 			g.fillGradient(rt - c, t + c, rt, b - c, a, z);
 			if (c > 1) corners(g, l, t, rt, b, c, mix(top, bottom, f / 2), mix(top, bottom, 1 - f / 2));
 		}
-		pose.popMatrix();
-	}
-
-	/** Text {@code scale} times its size (a screen's title), its top left at (x, y); still on whole screen pixels. */
-	static void bigText(GuiGraphicsExtractor g, Component c, float x, float y, float scale, int argb) {
-		Matrix3x2fStack pose = g.pose();
-		pose.pushMatrix();
-		pose.translate(x, y);
-		pose.scale(scale, scale);
-		float k0 = k;
-		k = k * scale;
-		text(g, c, 0, 0, argb);
-		k = k0;
 		pose.popMatrix();
 	}
 
@@ -382,36 +422,82 @@ final class Ui {
 		return id;
 	}
 
+	private static Identifier wheel;
+
+	/** A colour wheel of radius r centred on (cx, cy): the hue around it, white in its middle; argb tints it (its alpha fades it). */
+	static void wheel(GuiGraphicsExtractor g, float cx, float cy, float r, int argb) {
+		int size = 128;
+		if (wheel == null) {
+			NativeImage img = new NativeImage(size, size, false);
+			double half = size / 2.0;
+			for (int y = 0; y < size; y++) {
+				for (int x = 0; x < size; x++) {
+					double dx = x + 0.5 - half, dy = y + 0.5 - half, d = Math.hypot(dx, dy);
+					float hue = (float) ((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1);
+					int rgb = java.awt.Color.HSBtoRGB(hue, (float) Math.min(1, d / half), 1) & 0xFFFFFF;
+					img.setPixel(x, y, (int) Math.round(Math.clamp(half - d + 0.5, 0, 1) * 255) << 24 | rgb);
+				}
+			}
+			wheel = Identifier.fromNamespaceAndPath("colorviewer", "shape/wheel");
+			Minecraft.getInstance().getTextureManager().register(wheel, new DynamicTexture(wheel::toString, img));
+		}
+		Matrix3x2fStack pose = g.pose();
+		pose.pushMatrix();
+		pose.translate(cx - r, cy - r);
+		pose.scale(2 * r / size, 2 * r / size);
+		g.blit(RenderPipelines.GUI_TEXTURED, wheel, 0, 0, 0, 0, size, size, size, size, argb);
+		pose.popMatrix();
+	}
+
 	/** A thin bar h high from (x, y): where the rows shown (first, shown of total) are in the list; nothing when all fit. */
 	static void scrollbar(GuiGraphicsExtractor g, float x, float y, float h, int first, int shown, int total, java.util.function.IntConsumer to) {
 		if (total <= shown) return;
-		Bar b = new Bar(x, y, h, first, shown, total, to);
+		Bar b = new Bar(x, y, h, first, shown, total, to, false);
 		BARS.add(b);
 		round(g, x, y, 3, h, 2, FIELD_EDGE);
 		round(g, x, b.top(), 3, b.thumb(), 2, b.over(mx, my) ? TEXT : SOFT);
 	}
 
+	/** The same bar lying across, w wide from (x, y): where the columns shown are among all. */
+	static void scrollbarAcross(GuiGraphicsExtractor g, float x, float y, float w, int first, int shown, int total, java.util.function.IntConsumer to) {
+		if (total <= shown) return;
+		Bar b = new Bar(x, y, w, first, shown, total, to, true);
+		BARS.add(b);
+		round(g, x, y, w, 3, 2, FIELD_EDGE);
+		round(g, b.top(), y, b.thumb(), 3, 2, b.over(mx, my) ? TEXT : SOFT);
+	}
+
 	/** The scroll bars drawn this frame: PanelScreen drags them. */
 	static final java.util.List<Bar> BARS = new java.util.ArrayList<>();
 
-	/** A scroll bar; {@code to} gets the first row to show when it is dragged. */
-	record Bar(float x, float y, float h, int first, int shown, int total, java.util.function.IntConsumer to) {
+	/** A scroll bar, h long (across: from x, else from y); {@code to} gets the first row (column) to show when it is dragged. */
+	record Bar(float x, float y, float h, int first, int shown, int total, java.util.function.IntConsumer to, boolean across) {
+		/** Where the mouse is along the bar. */
+		double at(double px, double py) {
+			return across ? px : py;
+		}
+
+		private float start() {
+			return across ? x : y;
+		}
+
 		float thumb() {
 			return Math.max(10, h * shown / total);
 		}
 
 		float top() {
-			return y + (h - thumb()) * Math.min(first, total - shown) / (total - shown);
+			return start() + (h - thumb()) * Math.min(first, total - shown) / (total - shown);
 		}
 
 		/** On it, or close enough to grab it: it is thin. */
 		boolean over(double px, double py) {
+			if (across) return py >= y - 3 && py < y + 6 && px >= x && px < x + h;
 			return px >= x - 3 && px < x + 6 && py >= y && py < y + h;
 		}
 
 		/** Scrolls its list so the thumb's top is there. */
 		void drag(double top) {
-			to.accept(Math.clamp(Math.round((top - y) / (h - thumb()) * (total - shown)), 0, total - shown));
+			to.accept(Math.clamp(Math.round((top - start()) / (h - thumb()) * (total - shown)), 0, total - shown));
 		}
 	}
 
@@ -466,13 +552,13 @@ final class Ui {
 	static final Item[] LEATHER = {Items.LEATHER_HELMET, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.LEATHER_BOOTS};
 	private static final java.util.Map<String, ItemStack> DYED = new java.util.HashMap<>();
 
-	/** A leather piece in this colour, to draw; null before a world is loaded (no item can be made until then). */
+	/** A leather piece in this colour (undyed for a piece without one: Bleached), to draw; null before a world is loaded (no item can be made until then). */
 	static ItemStack leather(int slot, String hex) {
 		if (hex == null || !LEATHER[slot].builtInRegistryHolder().areComponentsBound()) return null;
 		if (DYED.size() > 128) DYED.clear();
 		return DYED.computeIfAbsent(slot + hex, x -> {
 			ItemStack s = new ItemStack(LEATHER[slot]);
-			s.set(DataComponents.DYED_COLOR, new DyedItemColor(Integer.parseInt(hex, 16)));
+			if (hex.matches("[0-9A-Fa-f]{6}")) s.set(DataComponents.DYED_COLOR, new DyedItemColor(Integer.parseInt(hex, 16)));
 			return s;
 		});
 	}

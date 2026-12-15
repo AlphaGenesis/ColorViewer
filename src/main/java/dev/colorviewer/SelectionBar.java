@@ -71,13 +71,16 @@ final class SelectionBar {
 		for (int i = 0; i <= last; i++) {
 			int x = left + bx[i], y = top + (H - BTN_H) / 2;
 			boolean over = mx >= x && mx < x + bw[i] && my >= y && my < y + BTN_H;
-			if (i < last) Ui.panel(g, x, y, bw[i], BTN_H, 8, over ? Ui.GHOST_HOVER : Ui.GHOST, over ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
+			float dy = i < last ? Ui.button(g, x, y, bw[i], BTN_H, 8, Ui.RAISED, Ui.RAISED_EDGE, over) : 0;
 			int c = i == last ? over ? Ui.TEXT : Ui.MUTED : over ? 0xFFFFFFFF : Ui.TEXT, tx = x + (i == last ? 6 : 8);
+			g.pose().pushMatrix();
+			g.pose().translate(0, dy);
 			if (icons.get(i) != null) {
 				Icons.draw(g, icons.get(i), tx, y + 4.5f, 9, c);
 				tx += 12;
 			}
 			Ui.text(g, Ui.t(labels.get(i), Ui.BODY), tx, y + 5, c);
+			g.pose().popMatrix();
 		}
 	}
 

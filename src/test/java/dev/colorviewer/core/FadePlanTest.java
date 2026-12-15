@@ -15,6 +15,19 @@ class FadePlanTest {
 		p("b", "BOOTS", "7D7D7D"));
 
 	@Test
+	void aPatternPicksYourClosestPiece() {
+		var owned = new FadePlan.Owned(List.of(p("off", "BOOTS", "11050A"), p("edge", "BOOTS", "0F000F"), p("mid", "BOOTS", "090708"), p("hat", "HELMET", "080808"), p("red", "BOOTS", "B03030")));
+		// Of those in the pattern, the one nearest its middle (080808); of that slot only.
+		assertEquals("mid", owned.matching("0x0x0x", "BOOTS", 5).uuid());
+		assertEquals("edge", owned.matching("0F0x0F", "BOOTS", 5).uuid());
+		// None in it: the closest to any of its colours (B13030 here), within the max ΔE; else none.
+		assertEquals("red", owned.matching("B1303x", "BOOTS", 5).uuid());
+		assertNull(owned.matching("B1303x", "BOOTS", 0.1));
+		assertNull(owned.matching("0x0xFx", "BOOTS", 5));
+		assertEquals("F80808", FadePlan.middle("fx0X08"));
+	}
+
+	@Test
 	void labRoundTrips() {
 		for (String hex : List.of("8B1A1A", "00FF00", "1E5A1E", "FFFFFF", "000000", "7FFFD4")) assertEquals(hex, ColorMath.hex(ColorMath.rgbOf(ColorMath.lab(hex))));
 	}
@@ -151,5 +164,14 @@ class FadePlanTest {
 		assertEquals(0, FadePlan.family("FF0000"));
 		assertEquals(4, FadePlan.family("1E90FF"));
 		assertEquals(FadePlan.GREYS, FadePlan.family("808080"));
+	}
+
+	@Test
+	void shadeKeepsTheColourAtHalfAndGoesToWhiteOrBlackAtTheEnds() {
+		assertEquals(0x2F6FD6, FadePlan.shade(0x2F6FD6, 0.5));
+		assertEquals(0xFFFFFF, FadePlan.shade(0x2F6FD6, 1));
+		assertEquals(0x000000, FadePlan.shade(0x2F6FD6, 0));
+		assertEquals(0x80B0FF, FadePlan.shade(0x0060FF, 0.75)); // half-way to white
+		assertEquals(0x003080, FadePlan.shade(0x0060FF, 0.25)); // half-way to black
 	}
 }

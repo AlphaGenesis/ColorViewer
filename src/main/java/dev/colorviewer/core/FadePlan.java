@@ -6,9 +6,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * Fades of the fade builder: four slots, helmet to boots, a straight transition between the set's first colour and its
@@ -199,6 +201,33 @@ public final class FadePlan {
 		}
 
 		/**
+		 * The piece of this slot closest to a pattern ("0x0x0x", x any digit), if it is within maxDe of one of its colours;
+		 * of several, the closest to its {@link #middle}. Null: none.
+		 */
+		public Piece matching(String pattern, String slot, double maxDe) {
+			double[] middle = ColorMath.lab(middle(pattern));
+			// What red, green and blue may each be.
+			int[][] may = IntStream.of(0, 2, 4).mapToObj(i -> {
+				String two = pattern.substring(i, i + 2).toUpperCase(Locale.ROOT).replace("X", "[0-9A-F]");
+				return IntStream.range(0, 256).filter(n -> String.format("%02X", n).matches(two)).toArray();
+			}).toArray(int[][]::new);
+			return of(slot).stream().filter(p -> off(may, p) <= maxDe)
+				.min(Comparator.comparingDouble((Piece p) -> off(may, p)).thenComparingDouble(p -> ColorMath.deltaE(middle, ColorMath.lab(p.hex())))).orElse(null);
+		}
+
+		/** The ΔE from a piece to the pattern's colour nearest to it, red, green and blue each on their own. */
+		private static double off(int[][] may, Piece p) {
+			int[] c = ColorMath.rgb(p.hex());
+			int near = 0;
+			for (int i = 0; i < 3; i++) {
+				int best = may[i][0];
+				for (int n : may[i]) if (Math.abs(n - c[i]) < Math.abs(best - c[i])) best = n;
+				near = near << 8 | best;
+			}
+			return ColorMath.deltaE(ColorMath.labOf(near), ColorMath.lab(p.hex()));
+		}
+
+		/**
 		 * CIEDE2000 is never under this, and most pieces are too far by this alone, found without its angles: the distance in
 		 * a*b* over the most it is divided by (its chroma weight; 6.4: the most the formula adds to a chroma), and, for the
 		 * blues, times √(1 − sin 60°): the most its rotation term takes off.
@@ -209,7 +238,24 @@ public final class FadePlan {
 		}
 	}
 
+	/** The colour in the middle of a pattern ("0x0x0x": 080808). */
+	public static String middle(String pattern) {
+		return pattern.toUpperCase(Locale.ROOT).replace('X', '8');
+	}
+
 	/** HSL (hue in degrees, any value; saturation and lightness 0..1) → 0xRRGGBB. */
+	/** A colour lighter or darker: light 0.5 itself, 1 white, 0 black, in between mixed with them (a mark's Light bar). */
+	public static int shade(int rgb, double light) {
+		int to = light >= 0.5 ? 0xFF : 0;
+		double t = Math.abs(light - 0.5) * 2;
+		int out = 0;
+		for (int shift = 16; shift >= 0; shift -= 8) {
+			int c = rgb >> shift & 0xFF;
+			out = out << 8 | (int) Math.round(c + (to - c) * t);
+		}
+		return out;
+	}
+
 	public static int rgb(double h, double s, double l) {
 		double a = s * Math.min(l, 1 - l);
 		int out = 0;

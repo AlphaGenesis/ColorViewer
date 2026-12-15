@@ -34,6 +34,10 @@ class ListMatchTest {
 		assertEquals(new ListMatch.Want("112233", "HELMET"), w.get(4));
 		assertEquals(new ListMatch.Want("4x5x6x", "HELMET"), w.get(5)); // another family: still one
 		assertEquals(6, w.size());
+		// /cv locate: one hex or pattern alone, any case; anything else, nothing.
+		assertEquals(List.of(new ListMatch.Want("7D7D7D", null)), ListMatch.parse("7d7d7d"));
+		assertEquals(List.of(new ListMatch.Want("0x0x0x", null)), ListMatch.parse("0X0X0X"));
+		assertEquals(List.of(), ListMatch.parse("7d7d7"));
 	}
 
 	static List<String> pieces(String text) {
@@ -103,5 +107,17 @@ class ListMatchTest {
 		String text = SetExport.listing(List.of(new SetExport.Listed("Helmet", "00FF00", "Closest : Pure Green | ΔE 1.5 | ABS 20"),
 			new SetExport.Listed("Boots", "A5C4E6", null)));
 		assertEquals("1. Helmet | #00FF00 | 0xFx0x\nClosest : Pure Green | ΔE 1.5 | ABS 20\n\n2. Boots | #A5C4E6 | AxCxEx\n", text);
+	}
+
+	@Test
+	void ownedPieceMeetsAMissingRow() {
+		List<Piece> mine = List.of(p("far", "BOOTS", "0000FF"), p("t1", "BOOTS", "FF1400"), p("t0", "BOOTS", "FF0A00"), p("same", "BOOTS", "FF0000"));
+		// T1 wanted: T0 and PERFECT are as good, the closest is taken.
+		assertEquals("same", ListMatch.owned(mine, "FF0000", java.util.EnumSet.of(Grade.Tier.T1), 0).uuid());
+		assertEquals("t0", ListMatch.owned(mine.subList(0, 3), "FF0000", java.util.EnumSet.of(Grade.Tier.T0), 0).uuid());
+		assertNull(ListMatch.owned(mine.subList(0, 2), "FF0000", java.util.EnumSet.of(Grade.Tier.T0), 0));
+		// No tier wanted: within the max ΔE.
+		assertEquals("t1", ListMatch.owned(mine.subList(0, 2), "FF0000", null, 5).uuid());
+		assertNull(ListMatch.owned(mine.subList(0, 2), "FF0000", java.util.Set.of(), 0.5));
 	}
 }

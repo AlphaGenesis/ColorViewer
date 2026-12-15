@@ -40,7 +40,7 @@ final class SetsScreen extends PanelScreen {
 	/** Colour families; every other category is an armor category, shown first. */
 	private static final Set<String> COLOURS = Set.of("Pure", "Minecraft", "Dyes", "Fairy", "Crystal", "Great Spook");
 	static final String CUSTOM = "Custom sets";
-	private static final int ROW = 13, LX = 14, LY = 66, LW = 216, RX = 238;
+	private static final int ROW = 13, LX = 14, LY = TOP, LW = 216, RX = 238, ROW_END = 10;
 	/** Category tiles: columns and gap. */
 	private static final int COLS = 5, GAP = 8;
 	/** The max ΔE slider's track (0 to 10), as the fade builder draws it with {@link #maxDe}. */
@@ -73,7 +73,7 @@ final class SetsScreen extends PanelScreen {
 	private TextButton saveButton;
 	/** Beyond Seymour: your pieces of each armour set, by name; saved sets' too, so the list keeps its order when you open or save one. */
 	private Map<String, List<Piece>> owned = Map.of();
-	/** The name of the saved copy shown, edited in place. */
+	/** The name of the saved copy, or of the custom set, shown: edited in place. */
 	private EditBox nameBox;
 
 	SetsScreen() {
@@ -104,40 +104,42 @@ final class SetsScreen extends PanelScreen {
 		return dbs().indexOf(db);
 	}
 
-	@Override
-	protected String title() {
-		return "Set builder › " + db.label + (tab == null ? "" : " › " + tab);
-	}
 
-	/** In the header: how many sets of the database (of the category open) are complete. */
-	@Override
-	protected String status() {
-		int[] n = progressCount();
-		return n[0] + " / " + n[1] + " complete";
-	}
+	/** Where the progress at the toolbar's left stops: before Settings ▾. */
+	private int progressEnd;
 
-	@Override
-	protected float progress() {
-		int[] n = progressCount();
-		return n[1] == 0 ? 0 : n[0] / (float) n[1];
-	}
-
-	private static int[] progressCount() {
+	/**
+	 * At the toolbar's left, the score: a star (gold once all are done), "3 / 319 sets complete", how far in percent, and a bar
+	 * of the sets of the database (of the category open), green complete, orange to build, red in progress; hovered, in words.
+	 */
+	private void progress(GuiGraphicsExtractor g, Set<ArmorSet> ready, int mx, int my) {
 		List<ArmorSet> sets = new ArrayList<>();
 		for (String c : tab == null ? tabs(db) : List.of(tab)) sets.addAll(setsOf(db, c));
-		return new int[] {(int) sets.stream().filter(s -> state(db, s, Set.of()) == State.COMPLETE).count(), sets.size()};
-	}
-
-	/** Back from the name being given, the custom set being made, then from a category to the categories. */
-	@Override
-	protected void back() {
-		if (creating) creating = false;
-		else if (tab != null) tab = null;
-		else {
-			super.back();
-			return;
+		if (sets.isEmpty()) return;
+		Map<State, Long> by = sets.stream().collect(Collectors.groupingBy(s -> state(db, s, ready), () -> new EnumMap<>(State.class), Collectors.counting()));
+		long done = by.getOrDefault(State.COMPLETE, 0L);
+		int x = LX + 20, w = progressEnd - x, pct = (int) (100 * done / sets.size());
+		Icons.draw(g, "star", LX, TOOL_Y + 3, 14, done == sets.size() ? Ui.GOLD : done > 0 ? COMPLETE : Ui.HINT);
+		Component n = Ui.t(done + " / " + sets.size(), Ui.BOLD);
+		Ui.text(g, n, x, TOOL_Y + 1, Ui.TEXT);
+		Ui.text(g, Ui.t(" sets complete", Ui.SMALL), x + Ui.width(n), TOOL_Y + 1, Ui.MUTED);
+		Ui.textRight(g, Ui.t(pct + "%", Ui.BOLD), progressEnd, TOOL_Y + 1, done > 0 ? COMPLETE : Ui.DIM);
+		Ui.round(g, x, TOOL_Y + 13, w, 6, 3, Ui.FIELD_EDGE);
+		float at = x;
+		List<String> words = new ArrayList<>();
+		for (State st : new State[] {State.COMPLETE, State.COMPLETABLE, State.PENDING}) {
+			long k = by.getOrDefault(st, 0L);
+			if (k == 0) continue;
+			float sw = (float) w * k / sets.size();
+			Ui.round(g, at, TOOL_Y + 13, Math.max(2, sw), 6, 3, colour(st));
+			at += sw;
+			words.add(k + switch (st) {
+				case COMPLETE -> " complete";
+				case COMPLETABLE -> " to build";
+				default -> " in progress";
+			});
 		}
-		rebuildWidgets();
+		if (mx >= LX && mx < progressEnd && my >= TOOL_Y && my < TOOL_Y + 20) Ui.hover = words.isEmpty() ? "None started yet" : String.join(" · ", words);
 	}
 
 	/** The pieces of a database in the collection (not those of a scan still running), but those of saved sets (except the one named). */
@@ -416,6 +418,54 @@ final class SetsScreen extends PanelScreen {
 		return n;
 	}
 
+	/** A custom set under another name, with its saved copies and its Wanted entries; false when the name is empty or taken. */
+	static boolean rename(Db d, String old, String name) {
+		List<Config.Custom> all = ColorViewer.config.custom;
+		Config.Custom c = all.stream().filter(x -> x.db() == d && x.name().equals(old)).findFirst().orElse(null);
+		if (c == null || name.isBlank() || taken(d, name)) return false;
+		all.set(all.indexOf(c), new Config.Custom(d, name, c.slotHex()));
+		SavedSets.all().replaceAll(s -> s.db() != d || !CUSTOM.equals(s.category()) || !s.base().equals(old) ? s
+			: new Saved(d, CUSTOM, s.name().startsWith(old) ? name + s.name().substring(old.length()) : s.name(), s.wanted(), s.pieces(), s.at(), name));
+		ColorViewer.config.save();
+		Bounty.rename(d, old, name);
+		Integer at = slotAt.remove(d + "/" + old);
+		if (at != null) slotAt.put(d + "/" + name, at);
+		if (db == d && selected != null && CUSTOM.equals(selected.category()) && selected.name().equals(old)) selected = new ArmorSet(name, CUSTOM, selected.slotHex());
+		return true;
+	}
+
+	/** Whether a custom or saved set of the database has this name. */
+	static boolean taken(Db d, String name) {
+		return ColorViewer.config.custom.stream().anyMatch(c -> c.db() == d && c.name().equals(name)) || SavedSets.get(d, name) != null;
+	}
+
+	/** The names the dice showed while the game runs: each comes once before any comes again. */
+	private static final Set<String> ROLLED = new java.util.HashSet<>();
+
+	/**
+	 * Puts in the field another name these colours (helmet to boots, null for none) give: never one a set has had (every
+	 * set's name is remembered), nor one the dice showed already while others are left.
+	 */
+	static void roll(Db d, EditBox box, List<String> colours) {
+		List<String> in = colours.stream().filter(java.util.Objects::nonNull).toList();
+		if (in.isEmpty()) return;
+		Set<String> used = ColorViewer.config.usedNames;
+		int known = used.size();
+		ColorViewer.config.saved.values().forEach(l -> l.forEach(s -> used.add(s.name())));
+		ColorViewer.config.custom.forEach(c -> used.add(c.name()));
+		if (used.size() != known) ColorViewer.config.save();
+		List<String> free = dev.colorviewer.core.SetNames.of(in).stream().filter(n -> !used.contains(n) && !taken(d, n) && !n.equals(box.getValue())).toList();
+		if (free.isEmpty()) return;
+		List<String> fresh = free.stream().filter(n -> !ROLLED.contains(n)).toList();
+		if (fresh.isEmpty()) {
+			ROLLED.removeAll(free); // all shown: round again
+			fresh = free;
+		}
+		String name = fresh.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fresh.size()));
+		ROLLED.add(name);
+		box.setValue(name);
+	}
+
 	private boolean shown() {
 		return selected != null && tab != null && selected.category().equals(tab) && !creating;
 	}
@@ -448,7 +498,7 @@ final class SetsScreen extends PanelScreen {
 		picks = List.of();
 		// The toolbar's right: Settings ▾, Highlight (on a category), then Best Match: every set of the database your pieces
 		// complete, saved at once (a second press when it redoes saved sets).
-		int x = pw - 14 - 84;
+		int x = RIGHT - 84;
 		addRenderableWidget(new TextButton(x, TOOL_Y, 84, 20, () -> confirmBest ? "Confirm" : "Best Match", Look.PRIMARY, null, () -> {
 			if (!confirmBest && SavedSets.all().stream().anyMatch(s -> s.db() == db && SavedSets.complete(s))) {
 				confirmBest = true;
@@ -468,6 +518,7 @@ final class SetsScreen extends PanelScreen {
 			}).icon("search", 0));
 		}
 		Dropdown settings = drop(new Dropdown(x - 6 - 90, TOOL_Y, 90, "gear", () -> "Settings", false)).width(200);
+		progressEnd = x - 6 - 90 - 14;
 		if (db == Db.SEYMOUR) settings.slider("Max ΔE", () -> {
 			Grade.Tier t = Grade.tier(ColorViewer.config.builderMaxDe, Grade.LIMITS);
 			return format(ColorViewer.config.builderMaxDe) + " (" + (t == Grade.Tier.PERFECT ? "PERFECT" : t.name()) + ")";
@@ -504,11 +555,20 @@ final class SetsScreen extends PanelScreen {
 			}
 			rebuildWidgets();
 		}));
-		if (cur != null) nameBox = field(RX + rw() - 126, LY + 31, 114, 32, label(cur), n -> {
-			Saved c = current();
-			if (c == null || n.isBlank()) return;
-			SavedSets.rename(c, n.strip().equals(c.base()) ? c.base() : c.base() + " · " + n.strip());
-		});
+		// Its name, edited in place (a custom set's own, else the saved copy's), and the dice: another one from its colours.
+		boolean mine = CUSTOM.equals(tab);
+		if (mine || cur != null) {
+			nameBox = field(RX + rw() - 144, LY + 31, 112, 48, mine ? selected.name() : label(cur), n -> {
+				if (mine) {
+					rename(db, selected.name(), n.strip());
+					return;
+				}
+				Saved c = current();
+				if (c == null || n.isBlank()) return;
+				SavedSets.rename(c, n.strip().equals(c.base()) ? c.base() : c.base() + " · " + n.strip());
+			});
+			addRenderableWidget(new TextButton(RX + rw() - 26, LY + 27, 16, 16, "", Look.GHOST, null, () -> roll(db, nameBox, worn())).icon("dice", 0));
+		}
 		// Top right of the set: its view, the pieces' rows or a 3D figure wearing them (in a world only).
 		if (Figure.available()) addRenderableWidget(new TextButton(RX + rw() - 34, LY + 6, 24, 14, () -> view3d ? "2D" : "3D", Look.GHOST, null, () -> view3d = !view3d));
 		if (CUSTOM.equals(tab)) addRenderableWidget(new TextButton(RX + 100, by, 60, 18, "Delete", Look.GHOST, null, () -> {
@@ -521,7 +581,9 @@ final class SetsScreen extends PanelScreen {
 
 		/** The custom set being made: its name, a colour per slot (empty: the set has no such piece), then Create. */
 	private void editor(int by) {
-		field(RX + 14, LY + 32, rw() - 28, 32, draftName, s -> draftName = s);
+		EditBox name = field(RX + 14, LY + 32, rw() - 48, 48, draftName, s -> draftName = s);
+		addRenderableWidget(new TextButton(RX + rw() - 26, LY + 28, 16, 16, "", Look.GHOST, null,
+			() -> roll(db, name, java.util.Arrays.stream(DRAFT).filter(h -> h.matches("[0-9A-Fa-f]{6}")).toList())).icon("dice", 0));
 		for (int j = 0; j < 4; j++) {
 			int n = j;
 			field(RX + 94, LY + 62 + j * 24, 46, 6, DRAFT[j], s -> DRAFT[n] = s);
@@ -540,16 +602,6 @@ final class SetsScreen extends PanelScreen {
 			java.util.Arrays.fill(DRAFT, "");
 			rebuildWidgets();
 		}));
-	}
-
-	private EditBox field(int x, int y, int w, int max, String value, java.util.function.Consumer<String> onChange) {
-		EditBox b = new EditBox(font, x, y, w, 10, Component.literal("field"));
-		b.setBordered(false);
-		b.setMaxLength(max);
-		b.setTextColor(Ui.TEXT);
-		b.setValue(value);
-		b.setResponder(onChange);
-		return addRenderableWidget(b);
 	}
 
 		/** The group shown of the armour set shown. */
@@ -589,26 +641,12 @@ final class SetsScreen extends PanelScreen {
 	protected void draw(GuiGraphicsExtractor g, int mx, int my) {
 		frame(g);
 		Set<ArmorSet> ready = ready(db, pool(db, null));
+		progress(g, ready, mx, my);
 		if (tab == null) {
 			tiles(g, mx, my, ready);
 			return;
 		}
 		List<ArmorSet> list = list();
-		Map<State, Long> by = list.stream().collect(Collectors.groupingBy(s -> state(db, s, ready), () -> new EnumMap<>(State.class), Collectors.counting()));
-		String head = list.size() + (list.size() == 1 ? " set" : " sets");
-		Ui.text(g, Ui.t(head, Ui.SMALL), LX, 42, Ui.DIM);
-		float hx = LX + Ui.width(Ui.t(head, Ui.SMALL)) + 4;
-		for (State st : new State[] {State.COMPLETE, State.COMPLETABLE, State.PENDING}) {
-			long n = by.getOrDefault(st, 0L);
-			if (n == 0) continue;
-			String part = "· " + n + switch (st) {
-				case COMPLETE -> " complete";
-				case COMPLETABLE -> " to build";
-				default -> " in progress";
-			};
-			Ui.text(g, Ui.t(part, Ui.SMALL), Math.round(hx), 42, colour(st));
-			hx += Ui.width(Ui.t(part, Ui.SMALL)) + 4;
-		}
 		// Left: the sets, each with where it stands (green complete, orange to build, red in progress), else how many of its pieces you have.
 		int lh = lh();
 		Ui.panel(g, LX, LY, LW, lh, 9, Ui.CARD, Ui.CARD_EDGE);
@@ -628,7 +666,7 @@ final class SetsScreen extends PanelScreen {
 				Ui.swatch(g, sx, y + 2, 9, 9, hex);
 				sx += 10;
 			}
-			marker(g, s, state(db, s, ready), LX + LW - 10, y);
+			marker(g, s, state(db, s, ready), LX + LW - 18, y);
 			Ui.text(g, Ui.fit(s.name(), Ui.SMALL, LW - 80), LX + 52, y + 3, Ui.SOFT);
 		}
 		Ui.scrollbar(g, LX + LW - 6, LY + 5, rows * ROW - 2, scroll, rows, list.size() + off, v -> scroll = v);
@@ -707,7 +745,7 @@ final class SetsScreen extends PanelScreen {
 			if (made && !on) Ui.icon(g, "+", x + 8, y + 7, over ? Ui.ACCENT : Ui.SOFT);
 			else Ui.textMiddle(g, Ui.t(String.valueOf(i + 1), Ui.LABEL), x + 8, y + 7, on ? Ui.TEXT : Ui.SOFT);
 		}
-		if (current() != null) Ui.panel(g, RX + rw() - 130, y - 1, 120, 16, 4, Ui.FIELD, nameBox != null && nameBox.isFocused() ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
+		if (nameBox != null) Ui.panel(g, RX + rw() - 148, y - 1, 120, 16, 4, Ui.FIELD, nameBox.isFocused() ? Ui.ACCENT_EDGE : Ui.FIELD_EDGE);
 		else {
 			String n = draftName(), as = n.startsWith(selected.name() + " · ") ? n.substring(selected.name().length() + 3) : n;
 			Ui.textRight(g, Ui.fit("saves as " + as, Ui.SMALL, 150), RX + rw() - 10, y + 4, Ui.DIM);
@@ -716,7 +754,7 @@ final class SetsScreen extends PanelScreen {
 
 	/** How many copies fit in their row, and the first shown (the row follows the one shown). */
 	private int copyCount() {
-		return (rw() - 56 - 140) / 18;
+		return (rw() - 56 - 152) / 18;
 	}
 
 	private int firstCopy() {
@@ -749,7 +787,7 @@ final class SetsScreen extends PanelScreen {
 
 		private void drawEditor(GuiGraphicsExtractor g) {
 		Ui.text(g, Ui.t("NEW " + db.label.toUpperCase(Locale.ROOT) + " CUSTOM SET", Ui.LABEL), RX + 10, LY + 10, Ui.DIM);
-		Ui.panel(g, RX + 10, LY + 28, rw() - 20, 16, 4, Ui.FIELD, Ui.FIELD_EDGE);
+		Ui.panel(g, RX + 10, LY + 28, rw() - 40, 16, 4, Ui.FIELD, Ui.FIELD_EDGE);
 		if (draftName.isEmpty()) Ui.text(g, Ui.t("Its name", Ui.SMALL), RX + 14, LY + 32, Ui.HINT);
 		for (int j = 0; j < 4; j++) {
 			int y = LY + 58 + j * 24;
@@ -811,7 +849,7 @@ final class SetsScreen extends PanelScreen {
 			int x = LX + i % COLS * (w + GAP), y = LY + i / COLS * (h + GAP);
 			boolean on = i == over;
 			Ui.panel(g, x, y, w, h, 9, on ? Ui.ROW_HOVER : Ui.CARD, on ? Ui.ACCENT_EDGE : Ui.CARD_EDGE);
-			if (on) Ui.accent(g, x + 1, y + 1, w - 2, 3, 0);
+			if (on) Ui.accent(g, x + 1, y + 1, w - 2, 3);
 			List<ArmorSet> sets = setsOf(db, c);
 			String hex = CUSTOM.equals(c) ? "FF8A1F" : sets.isEmpty() ? null : sets.get(sets.size() / 2).slotHex().values().iterator().next();
 			Ui.hexagon(g, x + w / 2f, y + h / 2f - 12, 15, on ? Ui.ACCENT_SOFT : Ui.GHOST);
@@ -835,9 +873,10 @@ final class SetsScreen extends PanelScreen {
 	}
 
 	private void row(GuiGraphicsExtractor g, int mx, int my, int y, boolean on) {
-		boolean hover = mx >= LX + 2 && mx < LX + LW - 2 && my >= y && my < y + ROW;
-		if (on) Ui.round(g, LX + 3, y, LW - 6, ROW, 3, Ui.ACCENT_SOFT);
-		else if (hover) Ui.round(g, LX + 3, y, LW - 6, ROW, 3, Ui.ROW_HOVER);
+		// A row stops before the scroll bar: over it, the bar alone answers.
+		boolean hover = mx >= LX + 2 && mx < LX + LW - ROW_END && my >= y && my < y + ROW;
+		if (on) Ui.round(g, LX + 3, y, LW - ROW_END - 3, ROW, 3, Ui.ACCENT_SOFT);
+		else if (hover) Ui.round(g, LX + 3, y, LW - ROW_END - 3, ROW, 3, Ui.ROW_HOVER);
 	}
 
 	/** The piece a slot of the set shown calls for: Seymour's of that slot, an armour set's own item, else the database and slot. */
@@ -986,7 +1025,7 @@ final class SetsScreen extends PanelScreen {
 				return true;
 			}
 		}
-		if (x < LX || x > LX + LW || y < LY + 4 || y > LY + lh()) return false;
+		if (x < LX || x >= LX + LW - ROW_END || y < LY + 4 || y > LY + lh()) return false;
 		int i = scroll + (int) ((y - LY - 4) / ROW), off = offset();
 		List<ArmorSet> list = list();
 		if (i >= list.size() + off) return false;

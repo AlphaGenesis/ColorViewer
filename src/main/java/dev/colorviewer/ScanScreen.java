@@ -13,7 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * chosen), tick what the export should keep, then start it.
  */
 final class ScanScreen extends PanelScreen {
-	private static final int TILES_Y = 84;
+	private static final int TILES_Y = TOP + 14;
 	private final Set<Kind> picked = EnumSet.noneOf(Kind.class);
 	/** The profile the scan saves to; none until picked, unless the one played is known. */
 	private String profile;
@@ -60,9 +60,9 @@ final class ScanScreen extends PanelScreen {
 				}));
 		}
 		// The toolbar's right: tick all, none, then start.
-		addRenderableWidget(new TextButton(pw - 14 - 108 - 6 - 50 - 4 - 40, TOOL_Y, 40, 20, "All", Look.GHOST, null, () -> picked.addAll(EnumSet.allOf(Kind.class))));
-		addRenderableWidget(new TextButton(pw - 14 - 108 - 6 - 50, TOOL_Y, 50, 20, "None", Look.GHOST, null, picked::clear));
-		addRenderableWidget(new TextButton(pw - 14 - 108, TOOL_Y, 108, 20, "Start the scan", Look.PRIMARY, null, () -> {
+		addRenderableWidget(new TextButton(RIGHT - 108 - 6 - 50 - 4 - 40, TOOL_Y, 40, 20, "All", Look.GHOST, null, () -> picked.addAll(EnumSet.allOf(Kind.class))));
+		addRenderableWidget(new TextButton(RIGHT - 108 - 6 - 50, TOOL_Y, 50, 20, "None", Look.GHOST, null, picked::clear));
+		addRenderableWidget(new TextButton(RIGHT - 108, TOOL_Y, 108, 20, "Start the scan", Look.PRIMARY, null, () -> {
 			if (picked.isEmpty() || !Collection.valid(profile)) return;
 			ColorViewer.config.exportKinds = EnumSet.copyOf(picked);
 			ColorViewer.config.save();

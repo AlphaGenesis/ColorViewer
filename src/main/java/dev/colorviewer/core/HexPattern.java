@@ -18,16 +18,41 @@ public final class HexPattern {
 		"BEADED", "BEDDED", "BEEFED", "CASABA", "CEASED", "CEASES", "DABBED", "DEBASE", "DECADE", "DECAFS", "DEEDED", "DEFACE", "EFFACE", "FACADE",
 		"FAECES", "FASCES", "SASSED", "SASSES", "SEABED", "SECEDE", "SEEDED");
 
-	/** Your own words (3 to 6 letters), found anywhere in a hex. */
+	/** Common slang, found anywhere in a hex: the three-letter ones as they are, the longer ones with digits too (BASED: BA5ED). */
+	private static final List<String> SLANG = List.of("BABES", "BASED", "CACA", "DABS", "FADA", "SASS", "BAE", "BBC", "BFF", "FAB");
+
+	/** Every word the mod knows, yours left out, A to Z. */
+	public static java.util.SortedSet<String> known() {
+		java.util.SortedSet<String> out = new java.util.TreeSet<>(WORDS);
+		out.addAll(WORDS6);
+		out.addAll(SLANG);
+		return out;
+	}
+
+	/** Your own words (3 to 6 characters), found anywhere in a hex. */
 	public static Set<String> custom = Set.of();
 	/** Fake words, those that take digits for letters, count. */
 	public static boolean fakes = true;
-	/** The letters each digit stands for in your words: 0 O, 1 I or L, 2 Z, 3 E, 4 A, 5 S, 6 G, 7 T, 8 B, 9 G. */
-	private static final String[] LETTERS = {"O", "IL", "Z", "E", "A", "S", "G", "T", "B", "G"};
+	/** The words switched off, the mod's or yours: never found in a hex. */
+	public static Set<String> off = Set.of();
 
-	/** Whether a hex can spell a word of yours: 3 to 6 letters, each A to F or one a digit stands for. */
+	/** Whether a hex can spell a word of yours: 3 to 6 of the characters a hex has, A to F and 0 to 9, or S, which a 5 stands for. */
 	public static boolean spells(String word) {
-		return word.matches("[A-GILOSTZ]{3,6}");
+		return word.matches("[A-F0-9S]{3,6}");
+	}
+
+	/** Whether a hex has this word somewhere (3 to 6 characters): as it is, or with 3, 4, 5 for E, A, S while fake words count. */
+	public static boolean holds(String h, String word) {
+		if (!spells(word)) return false;
+		next:
+		for (int i = 0; i + word.length() <= h.length(); i++) {
+			for (int j = 0; j < word.length(); j++) {
+				char c = h.charAt(i + j), w = word.charAt(j);
+				if (c != w && !(fakes && stands(c, w))) continue next;
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/** 00FF00 → "0xFx0x": its 1st, 3rd and 5th digits, how the Seymour café writes a colour family. */
@@ -45,7 +70,7 @@ public final class HexPattern {
 		return true;
 	}
 
-	/** A word a hex spells: fake when it takes digits (3, 4, 5…) for letters. */
+	/** A word a hex spells: fake when it takes digits (3, 4, 5) for letters. */
 	public record Word(String word, boolean fake) {
 		@Override
 		public String toString() {
@@ -57,17 +82,22 @@ public final class HexPattern {
 
 	/**
 	 * The word a hex has: the one it spells whole (D3CAD3 → DECADE, fake), else the longest of yours in it (a true one
-	 * first), else a known one in it, never fake; null for none. @param h six uppercase hex digits
+	 * first), else the longest known one in it, fake only for slang; null for none. @param h six uppercase hex digits
 	 */
 	public static Word word(String h) {
 		String w = h.replace('3', 'E').replace('4', 'A').replace('5', 'S');
-		if (WORDS6.contains(w) && (fakes || w.equals(h))) return new Word(w, !w.equals(h));
-		return custom.stream().map(c -> in(h, c)).filter(java.util.Objects::nonNull)
-			.min(java.util.Comparator.comparingInt((Word c) -> -c.word().length()).thenComparing(Word::fake))
-			.orElseGet(() -> WORDS.stream().filter(h::contains).findFirst().map(c -> new Word(c, false)).orElse(null));
+		if (WORDS6.contains(w) && !off.contains(w) && (fakes || w.equals(h))) return new Word(w, !w.equals(h));
+		Word yours = longest(custom.stream().filter(c -> !off.contains(c)).map(c -> in(h, c)));
+		return yours != null ? yours : longest(java.util.stream.Stream.concat(WORDS.stream().filter(c -> h.contains(c) && !off.contains(c)).map(c -> new Word(c, false)),
+			SLANG.stream().filter(c -> !off.contains(c)).map(c -> in(h, c)).filter(c -> c != null && (!c.fake() || c.word().length() > 3)))); // BAE as 846: too common to count
 	}
 
-	/** A word of yours in a hex, true or (when they count) fake; else null. */
+	/** The longest, a true one first; null for none. */
+	private static Word longest(java.util.stream.Stream<Word> words) {
+		return words.filter(java.util.Objects::nonNull).min(java.util.Comparator.comparingInt((Word c) -> -c.word().length()).thenComparing(Word::fake)).orElse(null);
+	}
+
+	/** A word of yours, or slang, in a hex, true or (when they count) fake; else null. */
 	private static Word in(String h, String word) {
 		if (h.contains(word)) return new Word(word, false);
 		for (int at = 0; fakes && at + word.length() <= h.length(); at++) {
@@ -78,12 +108,13 @@ public final class HexPattern {
 		return null;
 	}
 
+	/** 3 stands for E, 4 for A, 5 for S. */
 	private static boolean stands(char hex, char letter) {
-		return hex == letter || hex <= '9' && LETTERS[hex - '0'].indexOf(letter) >= 0;
+		return hex == letter || hex == '3' && letter == 'E' || hex == '4' && letter == 'A' || hex == '5' && letter == 'S';
 	}
 
 	/**
-	 * Every pattern a hex has, where {@link #of} gives only the first: "paired", "repeating", "palindrome", "axbxcx", its
+	 * Every pattern a hex has, where {@link #pattern} gives only the first: "paired", "repeating", "palindrome", "axbxcx", its
 	 * longest run ("quad", "quint", "sextuple"), "word" (the whole hex, fake or not, or a word in it). 555555 has them all
 	 * but a word. @param h six uppercase hex digits
 	 */
@@ -102,20 +133,17 @@ public final class HexPattern {
 	}
 
 	/**
-	 * A six-letter word (FACADE, or "Fake DECADE" for D3CAD3) or one of yours; else paired (AABBCC), repeating (ABCABC), palindrome
-	 * (ABCCBA), AxBxCx; else 4 to 6 times one character in a row (quad, quint, sextuple); else a word in it; else null. Only a word ends in a capital.
-	 * @param h six uppercase hex digits
+	 * Paired (AABBCC), else Repeating (ABCABC), Palindrome (ABCCBA), AxBxCx, else 4 to 6 times one character in a row (Quad,
+	 * Quint, Sextuple); null for none. A hex may also have a {@link #word}. @param h a hex, uppercase
 	 */
-	public static String of(String h) {
-		Word w = word(h);
-		if (w != null && (w.word().length() == 6 || custom.contains(w.word()))) return w.toString();
-		if (h.charAt(0) == h.charAt(1) && h.charAt(2) == h.charAt(3) && h.charAt(4) == h.charAt(5)) return "paired";
-		if (h.charAt(0) == h.charAt(3) && h.charAt(1) == h.charAt(4) && h.charAt(2) == h.charAt(5)) return "repeating";
-		if (h.charAt(0) == h.charAt(5) && h.charAt(1) == h.charAt(4) && h.charAt(2) == h.charAt(3)) return "palindrome";
+	public static String pattern(String h) {
+		if (h.length() != 6) return null;
+		if (h.charAt(0) == h.charAt(1) && h.charAt(2) == h.charAt(3) && h.charAt(4) == h.charAt(5)) return "Paired";
+		if (h.charAt(0) == h.charAt(3) && h.charAt(1) == h.charAt(4) && h.charAt(2) == h.charAt(5)) return "Repeating";
+		if (h.charAt(0) == h.charAt(5) && h.charAt(1) == h.charAt(4) && h.charAt(2) == h.charAt(3)) return "Palindrome";
 		if (h.charAt(0) == h.charAt(2) && h.charAt(2) == h.charAt(4)) return "AxBxCx";
 		int run = 1, best = 1;
 		for (int i = 1; i < 6; i++) best = Math.max(best, run = h.charAt(i) == h.charAt(i - 1) ? run + 1 : 1);
-		if (best >= 4) return new String[] {"quad", "quint", "sextuple"}[best - 4];
-		return w == null ? null : w.toString();
+		return best >= 4 ? new String[] {"Quad", "Quint", "Sextuple"}[best - 4] : null;
 	}
 }

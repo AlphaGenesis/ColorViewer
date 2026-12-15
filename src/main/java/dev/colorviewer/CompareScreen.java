@@ -33,7 +33,7 @@ final class CompareScreen extends PanelScreen {
 	/** The columns: theirs (slot, hex), then yours (slot letter and name, hex, ΔE, where it is). */
 	private static final int C_PIECE = LX + 24, C_HEX = LX + 72, C_MINE = LX + 138, C_HEX2 = LX + 300, C_DE = LX + 362, C_WHERE = LX + 400;
 	private static final String[] HEADS = {"PIECE", "HEX", "MATCHING PIECES", "HEX", "ΔE", "LOCATION"},
-		BOUNTY_HEADS = {"PIECE", "HEX", "YOUR BOUNTY", "HEX", "ΔE", "FOR SET"};
+		BOUNTY_HEADS = {"PIECE", "HEX", "YOUR MISSING", "HEX", "ΔE", "FOR SET"};
 	private static final int[] COLS = {C_PIECE, C_HEX, C_MINE, C_HEX2, C_DE, C_WHERE};
 	private int scroll;
 	private TextButton locateAll;
@@ -55,10 +55,6 @@ final class CompareScreen extends PanelScreen {
 		return 1;
 	}
 
-	@Override
-	protected String title() {
-		return "List › Compare";
-	}
 
 	@Override
 	protected String status() {
@@ -109,7 +105,7 @@ final class CompareScreen extends PanelScreen {
 		// Left: what their list is matched with, then how; right: Locate all, Clear, Paste list.
 		int x = LX;
 		for (boolean b : new boolean[] {false, true}) {
-			addRenderableWidget(new TextButton(x, TOOL_Y, 70, 20, b ? "Bounty" : "Collection", Look.TAB, () -> vsBounty == b, () -> {
+			addRenderableWidget(new TextButton(x, TOOL_Y, 70, 20, b ? "Missing" : "Collection", Look.TAB, () -> vsBounty == b, () -> {
 				vsBounty = b;
 				locateAll.visible = !b; // your Bounty's pieces are not anywhere yet
 				picked.clear();
@@ -126,17 +122,17 @@ final class CompareScreen extends PanelScreen {
 			.radio("AxBxCx", "1st, 3rd, 5th digits", () -> byFamily, () -> byFamily = true).line()
 			.check("Matching only", () -> "hide the others", 0, () -> matchingOnly, () -> matchingOnly = !matchingOnly)
 			.head("Order").order(() -> desc, () -> desc = !desc);
-		addRenderableWidget(new TextButton(pw - 14 - 96, TOOL_Y, 96, 20, "Paste list", Look.PRIMARY, null, () -> {
+		addRenderableWidget(new TextButton(RIGHT - 96, TOOL_Y, 96, 20, "Paste list", Look.PRIMARY, null, () -> {
 			wants = ListMatch.parse(minecraft.keyboardHandler.getClipboard());
 			picked.clear();
 			scroll = 0;
 		}).icon("copy", 0));
-		addRenderableWidget(new TextButton(pw - 14 - 96 - 6 - 60, TOOL_Y, 60, 20, "Clear", Look.GHOST, null, () -> {
+		addRenderableWidget(new TextButton(RIGHT - 96 - 6 - 60, TOOL_Y, 60, 20, "Clear", Look.GHOST, null, () -> {
 			wants = List.of();
 			picked.clear();
 			scroll = 0;
 		}).icon("close", 0));
-		locateAll = addRenderableWidget(new TextButton(pw - 14 - 96 - 6 - 60 - 6 - 84, TOOL_Y, 84, 20, "Locate all", Look.GHOST, null, () -> locate(found()))
+		locateAll = addRenderableWidget(new TextButton(RIGHT - 96 - 6 - 60 - 6 - 84, TOOL_Y, 84, 20, "Locate all", Look.GHOST, null, () -> locate(found()))
 			.icon("search", 0));
 		locateAll.visible = !vsBounty;
 		bar(new SelectionBar(picked::size, picked::clear).action("Locate", "search", () -> locate(List.copyOf(picked))));
@@ -148,7 +144,7 @@ final class CompareScreen extends PanelScreen {
 	}
 
 	private int rows() {
-		return ((barShown() ? SelectionBar.top(ph) - 2 : ph - 12) - LY) / ROW;
+		return BountyScreen.visible(this);
 	}
 
 	@Override
@@ -163,14 +159,14 @@ final class CompareScreen extends PanelScreen {
 			return;
 		}
 		if (lines.isEmpty())
-			Ui.wrap(g, (vsBounty ? "Nothing your Bounty wants" : "None of your pieces fit") + ": widen the ΔE in Sort.", Ui.SMALL, pw / 2f, LY + 60, pw - 80, Ui.MUTED);
+			Ui.wrap(g, (vsBounty ? "Nothing on your Missing list" : "None of your pieces fit") + ": widen the ΔE in Sort.", Ui.SMALL, pw / 2f, LY + 60, pw - 80, Ui.MUTED);
 		for (int i = scroll; i < Math.min(lines.size(), scroll + rows()); i++) {
 			Line l = lines.get(i);
 			ListMatch.Want w = l.want();
 			int y = LY + (i - scroll) * ROW;
 			boolean on = l.hit() != null && picked.contains(l.hit().piece());
-			if (on) Ui.round(g, LX + 3, y, pw - 2 * LX - 6, ROW, 6, Ui.alpha(Ui.ACCENT, 0.16f));
-			else if (mx >= LX && mx < pw - LX && my >= y && my < y + ROW) Ui.round(g, LX + 3, y, pw - 2 * LX - 6, ROW, 6, Ui.ROW_HOVER);
+			if (on) Ui.round(g, LX + 3, y, pw - BountyScreen.ROW_END - LX - 3, ROW, 6, Ui.alpha(Ui.ACCENT, 0.16f));
+			else if (BountyScreen.onRow(pw, mx) && my >= y && my < y + ROW) Ui.round(g, LX + 3, y, pw - BountyScreen.ROW_END - LX - 3, ROW, 6, Ui.ROW_HOVER);
 			if (l.hit() != null && !vsBounty) Dropdown.box(g, LX + 8, y + 4, on ? 1 : 0);
 			// Theirs, once over its pieces: the slot, the colour or the pattern.
 			if (i == scroll || !lines.get(i - 1).want().equals(w)) {
@@ -184,7 +180,7 @@ final class CompareScreen extends PanelScreen {
 				Ui.text(g, Ui.t((w.pattern() ? "" : "#") + w.hex(), Ui.BODY), C_HEX + 14, y + 5, Ui.TEXT);
 			}
 			if (l.hit() == null) {
-				Ui.text(g, Ui.t(vsBounty ? "not in your Bounty" : "none of yours", Ui.SMALL), C_MINE, y + 5, Ui.HINT);
+				Ui.text(g, Ui.t(vsBounty ? "not on your Missing list" : "none of yours", Ui.SMALL), C_MINE, y + 5, Ui.HINT);
 				continue;
 			}
 			// Yours: H/C/L/B and its name, its colour, how far it is, where it is.
@@ -195,7 +191,7 @@ final class CompareScreen extends PanelScreen {
 			Ui.text(g, Ui.t("#" + p.hex(), Ui.BODY), C_HEX2 + 14, y + 5, Ui.TEXT);
 			double d = l.hit().dE();
 			Ui.text(g, Ui.t(Double.isNaN(d) ? "-" : String.format(Locale.ROOT, "%.2f", d), Ui.BODY), C_DE, y + 5, Ui.SOFT);
-			if (p.where() != null) Ui.text(g, Ui.fit(p.where(), Ui.SMALL, pw - LX - 8 - C_WHERE), C_WHERE, y + 5, Ui.DIM);
+			if (p.where() != null) Ui.text(g, Ui.fit(p.where(), Ui.SMALL, pw - BountyScreen.ROW_END - 4 - C_WHERE), C_WHERE, y + 5, Ui.DIM);
 		}
 		Ui.scrollbar(g, pw - LX - 7, LY, rows() * ROW - 2, scroll, rows(), lines.size(), v -> scroll = v);
 	}
@@ -211,7 +207,7 @@ final class CompareScreen extends PanelScreen {
 		}
 		List<Line> lines = lines();
 		int i = scroll + (int) Math.floor((y - LY) / ROW);
-		if (y < LY || x < LX || x >= pw - LX || i >= Math.min(lines.size(), scroll + rows())) return false;
+		if (y < LY || !BountyScreen.onRow(pw, x) || i >= Math.min(lines.size(), scroll + rows())) return false;
 		// A piece of yours picked for Locate, or no longer.
 		ListMatch.Hit h = lines.get(i).hit();
 		if (h != null && !vsBounty && !picked.remove(h.piece())) picked.add(h.piece());

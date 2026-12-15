@@ -38,9 +38,6 @@ abstract class PanelScreen extends Screen {
 		scale = Math.min(uiScale(), Math.min((width - 8) / (float) (pw + SIDE), (height - 8) / (float) ph));
 		ox = Math.round((width - (pw + SIDE) * scale) / 2f + SIDE * scale);
 		oy = Math.round((height - ph * scale) / 2f);
-		addRenderableWidget(new Widgets.TextButton(pw - 30, 7, 22, 22, "", Widgets.Look.ROUND, null, this::onClose).icon("close", 0));
-		// Back, on a screen below a section (a category, a sub-menu): the sidebar leads to the sections themselves.
-		if (title().contains(" › ")) addRenderableWidget(new Widgets.TextButton(8, 8, 20, 20, "", Widgets.Look.ROUND, null, this::back).icon("back", 0));
 		// A menu open stays open when the screen is built again (a choice in it may do that).
 		int open = drops.indexOf(drops.stream().filter(d -> d.open).findFirst().orElse(null));
 		drops.clear();
@@ -53,8 +50,11 @@ abstract class PanelScreen extends Screen {
 	private final java.util.List<Dropdown> drops = new java.util.ArrayList<>();
 	SelectionBar bar;
 
-	/** The toolbar's row, under the header: search, menus, the main action at the right. */
-	static final int TOOL_Y = 39;
+	/**
+	 * The header is the toolbar: search and menus from the left, the main action at the right, ending at RIGHT (the cards'
+	 * right edge; Escape closes). The content starts at TOP under it; a list's counts are at its foot, on FOOT_Y.
+	 */
+	static final int TOOL_Y = 8, RIGHT = W - 14, TOP = 36, FOOT_Y = H - 24;
 
 	Dropdown drop(Dropdown d) {
 		drops.add(d);
@@ -85,16 +85,17 @@ abstract class PanelScreen extends Screen {
 	/** The sections, in the sidebar and on the home tiles; then each one's sub-menus, shown under it in the sidebar while it is open. */
 	static final String[] MENU = {"Set builder", "Custom fade", "List", "Collection", "Scan", "Settings"};
 
-	/** A section's sub-menus: the set builder's databases (those you have pieces of), then its saved sets; Wanted, Compare and Words. */
+	/** A section's sub-menus: the set builder's databases (those you have pieces of), then its saved sets; Missing, Compare and Find pieces; the collection's list and Hexpedia. */
 	static String[] kids(int section) {
 		return switch (section) {
 			case 0 -> java.util.stream.Stream.concat(SetsScreen.dbs().stream().map(d -> d.label), java.util.stream.Stream.of("Saved sets")).toArray(String[]::new);
-			case 2 -> new String[] {"Wanted", "Compare", "Words"};
+			case 2 -> new String[] {"Missing", "Compare", "Find pieces"};
+			case 3 -> new String[] {"Pieces", "Hexpedia"};
 			default -> new String[0];
 		};
 	}
 
-	/** A section at its start: the set builder of the database last open, the Bounty list. */
+	/** A section at its start: the set builder of the database last open, the Missing list. */
 	static Screen open(int section) {
 		return switch (section) {
 			case 0 -> SetsScreen.categories(SetsScreen.db);
@@ -102,14 +103,16 @@ abstract class PanelScreen extends Screen {
 			case 2 -> new BountyScreen();
 			case 3 -> new CollectionScreen();
 			case 4 -> new ScanScreen();
-			default -> new SettingsScreen();
+			case 5 -> new SettingsScreen();
+			default -> new HelpScreen();
 		};
 	}
 
 	/** One of a section's sub-menus. */
 	static Screen open(int section, int kid) {
 		if (section == 0) return kid < SetsScreen.dbs().size() ? SetsScreen.categories(SetsScreen.dbs().get(kid)) : new SavedScreen();
-		if (section == 2) return kid == 0 ? new BountyScreen() : kid == 1 ? new CompareScreen() : new WordsScreen();
+		if (section == 2) return kid == 0 ? new BountyScreen() : kid == 1 ? new CompareScreen() : new FindScreen();
+		if (section == 3) return kid == 0 ? new CollectionScreen() : new HexpediaScreen();
 		return open(section);
 	}
 
@@ -137,14 +140,6 @@ abstract class PanelScreen extends Screen {
 		return section == 0 ? SetsScreen.toBuild() : section == 1 ? FadeScreen.smart(SetsScreen.seymourPool()).size() : 0;
 	}
 
-	/** The screen this one was opened from: where back leads (home when there is none). */
-	private final Screen parent = Minecraft.getInstance().gui.screen() instanceof PanelScreen p ? p : null;
-
-	/** Back to the screen before; a screen with levels of its own goes up one first. */
-	protected void back() {
-		minecraft.gui.setScreen(parent != null ? parent : new HomeScreen());
-	}
-
 	/** The settings' interface size, on a whole pixel scale so the fonts stay sharp (the window may still shrink it). */
 	static float uiScale() {
 		float gui = (float) Minecraft.getInstance().getWindow().getGuiScale();
@@ -154,6 +149,17 @@ abstract class PanelScreen extends Screen {
 	/** Which section of {@link #MENU} this screen is, -1 for none (home). */
 	protected int section() {
 		return -1;
+	}
+
+	/** A text field without a border (the screen draws its frame), added. */
+	protected net.minecraft.client.gui.components.EditBox field(int x, int y, int w, int max, String value, java.util.function.Consumer<String> onChange) {
+		var b = new net.minecraft.client.gui.components.EditBox(font, x, y, w, 10, Component.literal("field"));
+		b.setBordered(false);
+		b.setMaxLength(max);
+		b.setTextColor(Ui.TEXT);
+		b.setValue(value);
+		b.setResponder(onChange);
+		return addRenderableWidget(b);
 	}
 
 	/** addRenderableWidget, for helpers outside the screen's own class. */
@@ -167,17 +173,7 @@ abstract class PanelScreen extends Screen {
 		return -1;
 	}
 
-	/** The header's title; " › " splits it into levels. */
-	protected String title() {
-		return section() >= 0 ? MENU[section()] : "Home";
-	}
-
-	/** How far along something is, 0 to 1, shown as a bar left of the status; negative for none. */
-	protected float progress() {
-		return -1;
-	}
-
-	/** A short line at the header's right (a count), or null. */
+	/** A short line at the foot of the screen's list, at its right (a count), or null. */
 	protected String status() {
 		return null;
 	}
@@ -211,11 +207,11 @@ abstract class PanelScreen extends Screen {
 	}
 
 	/** Sidebar rows from NAV_Y: home and the sections NAV_H high, the sub-menus KID_H high under their section when it is unfolded. */
-	private static final int NAV_Y = 50, NAV_H = 21, KID_H = 13;
+	private static final int NAV_Y = 50, NAV_H = 19, KID_H = 13;
 	/** Between the sidebar's card and the screen's. */
 	private static final int GAP = 7;
-	/** Where a section's name starts, right of its icon. */
-	private static final int LINE = 30;
+	/** Where a section's name starts; its sub-menus', a little further. */
+	private static final int LINE = 12, KID_X = 18;
 	/**
 	 * The sections whose sub-menus show (several may): a chevron folds or unfolds one; the section opened unfolds by itself
 	 * and folds again when you leave it (auto), unless its chevron was used meanwhile.
@@ -228,8 +224,8 @@ abstract class PanelScreen extends Screen {
 		return ph - 72;
 	}
 
-	/** The ΔE formula's two halves, over the profile: CIE76 up to FORMULA_X, CIEDE2000 after. */
-	private static final int FORMULA_H = 16, FORMULA_X = -SIDE + 5 + 45;
+	/** The ΔE formula's two halves, over the profile, in the order of the settings: CIEDE2000 up to FORMULA_X, CIE76 after. */
+	private static final int FORMULA_H = 16, FORMULA_X = -SIDE + 5 + 66;
 
 	private int formulaY() {
 		return ph - 64;
@@ -300,9 +296,16 @@ abstract class PanelScreen extends Screen {
 		return true;
 	}
 
+	/** The help button, at the logo's right. */
+	private static final float HELP_X = -GAP - 5 - 10, HELP_Y = 23;
+
+	private static boolean overHelp(double x, double y) {
+		return Math.hypot(x - HELP_X, y - HELP_Y) <= 9;
+	}
+
 	/** The sidebar row under (x, y), or null; over the logo: home's. */
 	private Nav navAt(double x, double y) {
-		if (x < -SIDE + 5 || x >= -GAP - 5) return null;
+		if (x < -SIDE + 5 || x >= -GAP - 5 || overHelp(x, y)) return null;
 		if (y >= 8 && y < 38) return new Nav(-1, -1, 8, 30);
 		for (Nav n : nav()) if (shows(n) && y >= n.y() && y < n.y() + n.h()) return n;
 		return null;
@@ -321,6 +324,11 @@ abstract class PanelScreen extends Screen {
 		Nav over = navAt(mouseX, mouseY);
 		// The logo, "Color" white and "Viewer" orange, then a line.
 		boolean home = over != null && over.y() == 8;
+		// Help: "?" at the logo's right, lit on its page.
+		boolean help = this instanceof HelpScreen, overHelp = overHelp(mouseX, mouseY);
+		float dy = Ui.roundButton(g, HELP_X, HELP_Y, 7, help ? Ui.ORANGE : Ui.RAISED, help ? Ui.ORANGE_EDGE : overHelp ? Ui.ACCENT_EDGE : Ui.RAISED_EDGE, overHelp);
+		Ui.textMiddle(g, Ui.t("?", Ui.BOLD), HELP_X, HELP_Y + dy, help || overHelp ? 0xFFFFFFFF : Ui.SOFT);
+		if (overHelp) Ui.hover = "Help: the commands, the tags";
 		Ui.logo(g, -SIDE + 21, 23, 13);
 		Component color = Ui.t("Color", Ui.BODY);
 		Ui.text(g, color, -SIDE + 40, 19, home ? 0xFFFFFFFF : Ui.TEXT);
@@ -339,29 +347,23 @@ abstract class PanelScreen extends Screen {
 			boolean hover = n.equals(over), open = n.section() == section();
 			float cy = n.y() + n.h() / 2f;
 			if (n.kid() >= 0) {
-				// A sub-menu: under its section, its name where the section's starts, smaller; a dot, orange where you are.
+				// A sub-menu: under its section, a little further in, smaller; orange where you are.
 				boolean on = open && n.kid() == sub();
 				if (names[n.section()] == null) names[n.section()] = kids(n.section());
-				if (on) Ui.round(g, x + LINE - 6, n.y(), w - LINE + 6, n.h(), 8, Ui.ACCENT_SOFT);
-				else if (hover) Ui.round(g, x + LINE - 6, n.y(), w - LINE + 6, n.h(), 8, Ui.ROW_HOVER);
-				Ui.circle(g, x + LINE, cy, on ? 2 : 1.5f, on ? Ui.ACCENT : Ui.HINT);
-				Ui.text(g, Ui.fit(names[n.section()][n.kid()], Ui.SMALL, w - LINE - 8), x + LINE + 4, Math.round(cy - 4), on ? Ui.ACCENT : hover ? Ui.TEXT : Ui.MUTED);
+				if (on) Ui.round(g, x + KID_X - 6, n.y(), w - KID_X + 6, n.h(), 8, Ui.ACCENT_SOFT);
+				else if (hover) Ui.round(g, x + KID_X - 6, n.y(), w - KID_X + 6, n.h(), 8, Ui.ROW_HOVER);
+				Ui.text(g, Ui.fit(names[n.section()][n.kid()], Ui.SMALL, w - KID_X - 8), x + KID_X, Math.round(cy - 4), on ? Ui.ACCENT : hover ? Ui.TEXT : Ui.MUTED);
 				continue;
 			}
-			// A section: the orange pill when it is where you are, its icon and name; a chevron when it has sub-menus, else a dot when on.
+			// A section: the orange pill when it is where you are, its name; a chevron when it has sub-menus.
 			boolean on = open && (n.section() < 0 || sub() < 0), folds = n.section() >= 0 && kids(n.section()).length > 0;
-			if (on) Ui.accent(g, x, n.y(), w, n.h(), 1);
+			if (on) Ui.accent(g, x, n.y(), w, n.h());
 			else if (open) Ui.round(g, x, n.y(), w, n.h(), 10, Ui.ROW_HOVER);
 			else if (hover) Ui.round(g, x, n.y(), w, n.h(), 10, Ui.GHOST_HOVER);
 			int c = on ? 0xFFFFFFFF : open || hover ? Ui.TEXT : Ui.SOFT;
 			if (folds) Icons.draw(g, expanded.contains(n.section()) ? "chevron" : "next", x + w - 15, cy - 4.5f, 9, on ? c : Ui.MUTED);
-			else if (on) {
-				Ui.circle(g, x + w - 8, cy, 4, Ui.alpha(0xFFFFFFFF, 0.25f));
-				Ui.circle(g, x + w - 8, cy, 2.4f, 0xFFFFF4E8);
-			}
-			icon(g, n.section(), x + 8.5f, cy - 7.5f, 15 / 16f, c);
 			String name = n.section() < 0 ? "Home" : MENU[n.section()];
-			Ui.text(g, Ui.fit(name, Ui.BODY, w - LINE - (on || folds ? 18 : 4)), x + LINE + 4, Math.round(cy - 4), c);
+			Ui.text(g, Ui.fit(name, Ui.BODY, w - LINE - (folds ? 18 : 4)), x + LINE, Math.round(cy - 4), c);
 		}
 		Ui.scrollbar(g, x + w + 1, NAV_Y, room, navScroll, room, height, v -> navScroll = v); // only when they do not all fit
 		// The profile shown, at the bottom: your head in a frame, "Profile", its name; a click lists your profiles above it.
@@ -371,9 +373,9 @@ abstract class PanelScreen extends Screen {
 		int fy = formulaY();
 		Ui.panel(g, x, fy, w, FORMULA_H, 8, Ui.GHOST, Ui.FIELD_EDGE);
 		for (boolean cie76 : new boolean[] {true, false}) {
-			int bx = cie76 ? x : FORMULA_X, bw = cie76 ? FORMULA_X - x : x + w - FORMULA_X;
+			int bx = cie76 ? FORMULA_X : x, bw = cie76 ? x + w - FORMULA_X : FORMULA_X - x;
 			boolean on = ColorViewer.config.cie76 == cie76, under = mouseX >= bx && mouseX < bx + bw && mouseY >= fy && mouseY < fy + FORMULA_H;
-			if (on) Ui.accent(g, bx, fy, bw, FORMULA_H, 0);
+			if (on) Ui.accent(g, bx, fy, bw, FORMULA_H);
 			Ui.textMiddle(g, Ui.t(cie76 ? "CIE76" : "CIEDE2000", Ui.BODY), bx + bw / 2f, fy + FORMULA_H / 2f, on ? 0xFFFFFFFF : under ? Ui.TEXT : Ui.MUTED);
 		}
 		if (profileMenu || overProfile(mouseX, mouseY)) Ui.round(g, x, ph - 42, w, 36, 10, profileMenu ? Ui.ACCENT_SOFT : Ui.ROW_HOVER);
@@ -395,32 +397,9 @@ abstract class PanelScreen extends Screen {
 				Ui.text(g, Ui.fit(all.get(i), Ui.BODY, w - 14), x + 7, ry + 3, on ? Ui.TEXT : Ui.SOFT);
 			}
 		}
-		// The header: back (below a section), the section's icon, the title large (the levels above it small), the status, close.
-		float hx = title().contains(" › ") ? 34 : 16;
-		if (section() >= 0 || this instanceof HomeScreen) {
-			icon(g, section(), hx, 9.5f, 17 / 16f, Ui.TEXT);
-			hx += 29;
-		}
-		String[] levels = title().split(" › ");
-		for (int i = 0; i < levels.length - 1; i++) {
-			Component c = Ui.t(levels[i], Ui.BODY);
-			Ui.text(g, c, Math.round(hx), 14, Ui.MUTED);
-			hx += Ui.width(c) + 1;
-			Icons.draw(g, "next", hx + 1, 14, 8, Ui.HINT);
-			hx += 9;
-		}
-		Ui.bigText(g, Ui.t(levels[levels.length - 1], Ui.BODY), Math.round(hx), 12, 1.75f, 0xFFFFFFFF);
+		// The status, at the right of the list's foot.
 		String status = status();
-		float right = pw - 38, done = progress();
-		if (status != null) {
-			Ui.textRight(g, Ui.t(status, Ui.SMALL), Math.round(right), 14, done >= 0 ? Ui.GOOD_TEXT : Ui.DIM);
-			right -= Ui.width(Ui.t(status, Ui.SMALL)) + 8;
-		}
-		if (done >= 0) {
-			// The bar: green as far as done.
-			Ui.round(g, right - 80, 15.5f, 80, 4, 6, Ui.FIELD_EDGE);
-			if (done > 0) Ui.round(g, right - 80, 15.5f, Math.max(2, 80 * Math.min(1, done)), 4, 6, Ui.GOOD);
-		}
+		if (status != null) Ui.textRight(g, Ui.t(status, Ui.SMALL), pw - 24, FOOT_Y, Ui.DIM);
 	}
 
 
@@ -433,17 +412,24 @@ abstract class PanelScreen extends Screen {
 		pose.translate(Math.round((width - (pw + SIDE) * s) / 2f + SIDE * s), Math.round((height - ph * s) / 2f + (1 - a) * 4));
 		pose.scale(s, s);
 		Ui.k = (float) minecraft.getWindow().getGuiScale() * s;
-		int mx = (int) Math.floor(localX(mouseX)), my = (int) Math.floor(localY(mouseY));
-		this.mouseX = mx;
-		this.mouseY = my;
+		int mx = (int) Math.floor(localX(mouseX)), my = (int) Math.floor(localY(mouseY)), realX = mx, realY = my;
 		Ui.mx = mx;
 		Ui.my = my;
 		Ui.hover = null;
+		// Over a scroll bar (last frame's), only the bar answers: nothing behind it lights up. Over a menu open or the
+		// selection bar, nothing behind them does either: they alone get the mouse.
+		boolean onTop = drops.stream().anyMatch(d -> d.inMenu(realX, realY)) || barShown() && realY >= SelectionBar.top(ph) && realX >= 0 && realX < pw;
+		if (onTop) Ui.mx = Ui.my = -1e9f;
+		if (onTop || Ui.BARS.stream().anyMatch(b -> b.over(Ui.mx, Ui.my))) mx = my = -100000;
+		this.mouseX = mx;
+		this.mouseY = my;
 		Ui.BARS.clear();
 		draw(g, mx, my);
 		super.extractRenderState(g, mx, my, dt);
 		overlay(g, mx, my);
 		g.nextStratum();
+		Ui.mx = mx = realX;
+		Ui.my = my = realY;
 		if (bar != null) bar.draw(g, mx, my, pw, ph);
 		drawToast(g);
 		for (Dropdown d : drops) d.drawButton(g, mx, my);
@@ -488,24 +474,34 @@ abstract class PanelScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
+		Ui.pressedAt = System.nanoTime();
 		double x = localX(e.x()), y = localY(e.y());
 		for (Ui.Bar b : Ui.BARS) {
 			if (!b.over(x, y)) continue;
 			held = b;
-			grab = y >= b.top() && y < b.top() + b.thumb() ? y - b.top() : b.thumb() / 2;
-			b.drag(y - grab);
+			double at = b.at(x, y);
+			grab = at >= b.top() && at < b.top() + b.thumb() ? at - b.top() : b.thumb() / 2;
+			b.drag(at - grab);
 			return true;
 		}
 		if (profileClicked(x, y) || dropClicked(x, y) || bar != null && bar.clicked(x, y) || menuClicked(x, y)) return true;
 		if (super.mouseClicked(local(e), doubleClick)) return true;
 		if (x >= -SIDE + 5 && x < -GAP - 5 && y >= formulaY() && y < formulaY() + FORMULA_H) {
-			if (x < FORMULA_X != ColorViewer.config.cie76) formula(x < FORMULA_X);
+			if (x >= FORMULA_X != ColorViewer.config.cie76) formula(x >= FORMULA_X);
+			return true;
+		}
+		if (overHelp(x, y)) {
+			// Help, from where you are; on Help, back there (opened by /cv help: the menu closes).
+			if (!(this instanceof HelpScreen h)) minecraft.gui.setScreen(new HelpScreen(this));
+			else if (h.back != null) minecraft.gui.setScreen(h.back);
+			else onClose();
 			return true;
 		}
 		Nav nav = navAt(x, y);
 		if (nav == null) return clicked(x, y);
-		if (nav.kid() < 0 && nav.section() >= 0 && kids(nav.section()).length > 0 && x >= -GAP - 5 - 20) {
-			// The chevron: its sub-menus fold or unfold, and stay so.
+		boolean folds = nav.kid() < 0 && nav.section() >= 0 && kids(nav.section()).length > 0;
+		if (folds && (x >= -GAP - 5 - 20 || nav.section() == section())) {
+			// The chevron, or the section you are in clicked again: its sub-menus fold or unfold, and stay so.
 			if (!expanded.remove(nav.section())) expanded.add(nav.section());
 			if (nav.section() == auto) auto = -1;
 			return true;
@@ -545,7 +541,7 @@ abstract class PanelScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
 		if (held != null) {
-			held.drag(localY(e.y()) - grab);
+			held.drag(held.at(localX(e.x()), localY(e.y())) - grab);
 			return true;
 		}
 		for (Dropdown d : drops) {
@@ -560,7 +556,7 @@ abstract class PanelScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double x, double y, double h, double v) {
 		double lx = localX(x), ly = localY(y);
-		for (Dropdown d : drops) if (d.scrolled(lx, ly, v)) return true;
+		for (Dropdown d : drops) if (d.scrolled(lx, ly, v) || d.inMenu(lx, ly)) return true; // a menu open: the list behind it stays
 		if (lx < -GAP && ly >= NAV_Y && ly < navEnd()) {
 			navScroll = Math.max(0, navScroll - (int) Math.signum(v) * KID_H * 2); // the sidebar; frame() keeps it in range
 			return true;

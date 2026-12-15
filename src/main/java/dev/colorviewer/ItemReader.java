@@ -72,7 +72,7 @@ final class ItemReader {
 		});
 	}
 
-	private static String slot(ItemStack stack) {
+	static String slot(ItemStack stack) {
 		if (stack.is(Items.LEATHER_HELMET)) return "HELMET";
 		if (stack.is(Items.LEATHER_CHESTPLATE)) return "CHESTPLATE";
 		if (stack.is(Items.LEATHER_LEGGINGS)) return "LEGGINGS";

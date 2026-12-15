@@ -1,5 +1,6 @@
 package dev.colorviewer;
 
+import dev.colorviewer.core.Sort;
 import static dev.colorviewer.BountyScreen.LX;
 import static dev.colorviewer.BountyScreen.LY;
 import static dev.colorviewer.BountyScreen.ROW;
@@ -26,15 +27,16 @@ import net.minecraft.client.gui.components.EditBox;
  * shown (only those you have), the tags a piece must have one of, the order (newest, rarity: PERFECT, T0, T1, T2, T3 then
  * the other kinds, or ΔE; ascending or descending), Export (those shown). The header breaks the pieces down by kind, over a
  * bar of how your Seymour pieces spread over the tiers. Rows ticked (to sell) get the selection bar's exports: text for
- * the Seymour café, or copied for Google Sheets.
+ * the Seymour café, or copied for Google Sheets; and Locate.
  */
 final class CollectionScreen extends PanelScreen {
-	private static final String[] SORTS = {"Newest", "Rarity", "ΔE"};
-	static int sort;
-	/** The order: descending (newest first) or ascending (rarest first, closest first: the other sorts' own). */
-	static boolean desc = true;
+	/** The order: newest first, or by a column: the piece (helmet to boots), the hex (by AxBxCx), the tier (rarest first), the location. */
+	static final Sort SORT = new Sort();
+	private static final boolean[] SORTABLE = {true, true, true, true};
 	/** The kinds shown (ticked). */
 	static final java.util.Set<Kind> kinds = java.util.EnumSet.allOf(Kind.class);
+	/** The slots shown. */
+	static final java.util.Set<String> slots = new java.util.LinkedHashSet<>(BountyScreen.SLOTS);
 	/** The pieces in your saved sets are left out (they are taken). */
 	static boolean hideBuilt = true;
 	/** Tags ▾, in its groups, each tag and an example: a piece shows when it has one of those ticked (none ticked: all). */
@@ -47,6 +49,7 @@ final class CollectionScreen extends PanelScreen {
 	static final java.util.Set<String> selected = new java.util.HashSet<>();
 	private static final String[] HEADS = {"PIECE", "HEX", "TIER · TAGS", "LOCATION"};
 	private static final int C_HEX = LX + 156, C_TAGS = LX + 212, C_WHERE = W - 14 - 140;
+	private static final int[] HEAD_X = {LX + 24, C_HEX, C_TAGS, C_WHERE};
 	private int scroll;
 	private EditBox search;
 	/** Grades are slow to work out for a whole list every frame: once per piece while the screen is open. */
@@ -54,6 +57,11 @@ final class CollectionScreen extends PanelScreen {
 
 	CollectionScreen() {
 		super("ColorViewer · Collection");
+	}
+
+	@Override
+	protected int sub() {
+		return 0;
 	}
 
 	@Override
@@ -121,7 +129,7 @@ final class CollectionScreen extends PanelScreen {
 		} else BountyScreen.exported(false, Exports.write(all ? "collection" : "sale", exportText(pieces, all)));
 	}
 
-	/** Under the header's breakdown: a bar of how your Seymour pieces spread over the tiers, each in its colour; hovered, in words. */
+	/** At the list's foot, right: a bar of how your Seymour pieces spread over the tiers, each in its colour; hovered, in words. */
 	private void tierBar(GuiGraphicsExtractor g, int mx, int my) {
 		List<Piece> sey = Collection.all().stream().filter(p -> p.kind() == Kind.SEYMOUR).toList();
 		if (sey.isEmpty()) return;
@@ -130,17 +138,31 @@ final class CollectionScreen extends PanelScreen {
 			Grade gr = grade(p);
 			by.merge(gr == null ? Tier.T3 : gr.tier(), 1, Integer::sum);
 		}
-		float right = pw - 40, x = right - 150;
-		List<String> words = new java.util.ArrayList<>();
+		List<String> names = new java.util.ArrayList<>();
+		List<Integer> counts = new java.util.ArrayList<>(), colours = new java.util.ArrayList<>();
 		for (Tier t : Tier.values()) {
-			int n = by.getOrDefault(t, 0);
-			if (n == 0) continue;
-			float w = 150f * n / sey.size();
-			Ui.round(g, x, 26, Math.max(1, w - 1), 4, 2, Card.tierRgb(t, false));
-			x += w;
-			words.add((t == Tier.PERFECT ? "PERFECT" : t.name()) + " " + Math.round(100f * n / sey.size()) + "%");
+			names.add(t == Tier.PERFECT ? "PERFECT" : t.name());
+			counts.add(by.getOrDefault(t, 0));
+			colours.add(Card.tierRgb(t, false));
 		}
-		if (mx >= right - 150 && mx < right && my >= 23 && my < 33) Ui.hover = "Seymour: " + String.join(" · ", words);
+		shareBar(g, pw - BountyScreen.ROW_END, names, counts, colours, "Seymour", mx, my);
+	}
+
+	/** At a list's foot, ending at right: a bar of the counts' shares, each in its colour; hovered, each name and its share, after title. */
+	static void shareBar(GuiGraphicsExtractor g, float right, List<String> names, List<Integer> counts, List<Integer> colours, String title, int mx, int my) {
+		int total = counts.stream().mapToInt(Integer::intValue).sum();
+		if (total == 0) return;
+		float x = right - BAR_W;
+		List<String> words = new java.util.ArrayList<>();
+		for (int i = 0; i < counts.size(); i++) {
+			int n = counts.get(i);
+			if (n == 0) continue;
+			float w = (float) BAR_W * n / total;
+			Ui.round(g, x, FOOT_Y + 1.5f, Math.max(1, w - 1), 4, 2, colours.get(i));
+			x += w;
+			words.add(names.get(i) + " " + Math.round(100f * n / total) + "%");
+		}
+		if (mx >= right - BAR_W && mx < right && my >= FOOT_Y - 3 && my < FOOT_Y + 9) Ui.hover = title + ": " + String.join(" · ", words);
 	}
 
 	@Override
@@ -149,18 +171,19 @@ final class CollectionScreen extends PanelScreen {
 		search = addRenderableWidget(BountyScreen.search(s -> scroll = 0));
 		int x = LX + SEARCH_W + 6;
 		// Kinds: those you have, each with how many.
-		Dropdown k = drop(new Dropdown(x, TOOL_Y, 80, "filter",
-			() -> kinds.containsAll(Collection.kinds()) ? "All kinds" : "Kinds · " + Collection.kinds().stream().filter(kinds::contains).count(), false)).width(170);
-		k.head("Show these kinds");
+		Dropdown k = drop(new Dropdown(x, TOOL_Y, BountyScreen.FILTER_W, "filter",
+			() -> kinds.containsAll(Collection.kinds()) && slots.size() == 4 ? "All" : "Filtered", false)).width(170);
+		k.head("Kinds");
 		for (Kind kind : Collection.kinds()) {
 			k.check(kind.label, () -> String.valueOf(Collection.all().stream().filter(p -> p.kind() == kind).count()), 0xFF000000 | kind.rgb,
 				() -> kinds.contains(kind), () -> {
 					if (!kinds.remove(kind)) kinds.add(kind);
 				});
 		}
-		k.line().check("Hide pieces in sets", null, 0, () -> hideBuilt, () -> hideBuilt = !hideBuilt);
+		BountyScreen.pieceChecks(k, slots, slot -> Collection.all().stream().filter(p -> p.slot().equals(slot)).count());
+		k.line().check("Hide pieces in sets", () -> String.valueOf(Collection.all().stream().filter(p -> inSets().contains(p.uuid())).count()), 0, () -> hideBuilt, () -> hideBuilt = !hideBuilt);
 		// Tags: in their groups, each with an example.
-		Dropdown t = drop(new Dropdown(x + 86, TOOL_Y, 84, "filter", () -> tags.isEmpty() ? "Tags" : "Tags · " + tags.size(), false)).width(216);
+		Dropdown t = drop(new Dropdown(x + BountyScreen.FILTER_W + 6, TOOL_Y, 84, "filter", () -> tags.isEmpty() ? "Tags" : "Tags · " + tags.size(), false)).width(216);
 		t.head("Pieces with any of");
 		for (String[][] group : TAGS) {
 			t.group(group[0][0]);
@@ -171,20 +194,12 @@ final class CollectionScreen extends PanelScreen {
 				});
 			}
 		}
-		// Sort, then the order: picking a sort takes its own (newest first; rarest, closest first).
-		Dropdown so = drop(new Dropdown(x + 176, TOOL_Y, 108, "sort", () -> "Sort · " + SORTS[sort], false)).width(170);
-		so.head("Sort by");
-		for (int i = 0; i < SORTS.length; i++) {
-			int n = i;
-			so.radio(SORTS[i], null, () -> sort == n, () -> {
-				sort = n;
-				desc = n == 0;
-			});
-		}
-		so.head("Order").order(() -> desc, () -> desc = !desc);
 		BountyScreen.exportDrop(this, () -> export(true, list(), true), () -> export(false, list(), true));
 		bar(new SelectionBar(() -> selection().size(), selected::clear).action("Copy for Sheets", "copy", () -> export(true, selection(), false))
-			.action("Save as text", "save", () -> export(false, selection(), false)));
+			.action("Save as text", "save", () -> export(false, selection(), false)).action("Locate", "search", () -> {
+				Highlight.show(selection());
+				onClose(); // the chat says where each one is; your containers and the world show them
+			}));
 	}
 
 	@Override
@@ -193,16 +208,15 @@ final class CollectionScreen extends PanelScreen {
 	}
 
 	private List<Piece> list() {
-		Comparator<Piece> by = switch (sort) {
-			case 1 -> Comparator.comparingInt(this::rarity).thenComparingDouble(this::dE);
-			case 2 -> Comparator.comparing((Piece p) -> grade(p) == null).thenComparing(this::dE, desc ? Comparator.<Double>reverseOrder() : Comparator.<Double>naturalOrder());
-			default -> Comparator.comparingLong(Piece::seen);
-		};
-		if (desc && sort != 2) by = by.reversed(); // ΔE keeps the pieces without one last either way
 		Map<String, Long> twins = Collection.all().stream().collect(java.util.stream.Collectors.groupingBy(Piece::hex, java.util.stream.Collectors.counting()));
 		java.util.Set<String> built = hideBuilt ? inSets() : java.util.Set.of();
-		return Collection.all().stream().filter(p -> kinds.contains(p.kind()) && !built.contains(p.uuid()) && (tags.isEmpty() || tags.stream().anyMatch(t -> has(p, t, twins)))
-			&& BountyScreen.matches(search.getValue(), p.hex(), p.name() + " " + p.where())).sorted(by).toList();
+		return SORT.sort(Collection.all().stream().filter(p -> kinds.contains(p.kind()) && slots.contains(p.slot()) && !built.contains(p.uuid()) && (tags.isEmpty() || tags.stream().anyMatch(t -> has(p, t, twins)))
+			&& BountyScreen.matches(search.getValue(), p.hex(), p.name() + " " + p.where())), Comparator.comparingLong(Piece::seen).reversed(), c -> switch (c) {
+				case 0 -> Comparator.comparingInt((Piece p) -> BountyScreen.SLOTS.indexOf(p.slot()));
+				case 1 -> Comparator.comparing((Piece p) -> HexPattern.axbxcx(p.hex())).thenComparing(Piece::hex);
+				case 2 -> Comparator.comparingInt(this::rarity).thenComparingDouble(this::dE);
+				default -> Comparator.comparing((Piece p) -> p.where() == null ? "~" : p.where(), String.CASE_INSENSITIVE_ORDER);
+			});
 	}
 
 	/** Whether a piece has a tag of Tags ▾; twins: how many pieces have each hex. */
@@ -234,8 +248,8 @@ final class CollectionScreen extends PanelScreen {
 		return SavedSets.all().stream().flatMap(s -> s.pieces().values().stream()).collect(java.util.stream.Collectors.toSet());
 	}
 
-	/** In the header: "139 pieces | 50 Seymour | 50 Exotic | 39 Fairy", each kind in its colour ("12 of 139" while some are hidden). */
-	private void breakdown(GuiGraphicsExtractor g, int shown) {
+	/** At the list's foot: "139 pieces | 50 Seymour | 50 Exotic | 39 Fairy", each kind in its colour ("12 of 139" while some are hidden); what does not fit before the tier bar, "+N" (hovered, in words). */
+	private void breakdown(GuiGraphicsExtractor g, int shown, int mx, int my) {
 		List<Piece> all = Collection.all();
 		Map<Kind, Integer> by = new java.util.EnumMap<>(Kind.class);
 		all.forEach(p -> by.merge(p.kind(), 1, Integer::sum));
@@ -243,31 +257,53 @@ final class CollectionScreen extends PanelScreen {
 		List<Integer> colours = new java.util.ArrayList<>();
 		parts.add(Ui.t((shown == all.size() ? "" : shown + " of ") + all.size() + (all.size() == 1 ? " piece" : " pieces"), Ui.SMALL));
 		colours.add(Ui.TEXT);
-		// Say why pieces are missing: those of your saved sets are hidden (Kinds ▾).
-		java.util.Set<String> built = hideBuilt ? inSets() : java.util.Set.of();
-		long hidden = all.stream().filter(p -> built.contains(p.uuid())).count();
-		if (hidden > 0) {
-			parts.add(Ui.t(hidden + " in sets, hidden", Ui.SMALL));
-			colours.add(Ui.HINT);
-		}
 		by.forEach((k, n) -> {
 			parts.add(Ui.t(n + " " + k.label, Ui.SMALL));
 			colours.add(0xFF000000 | k.rgb);
 		});
-		float x = pw - 14 - 18 - 8;
-		for (int i = parts.size() - 1; i >= 0; i--) {
-			x -= Ui.width(parts.get(i));
-			Ui.text(g, parts.get(i), Math.round(x), 13, colours.get(i));
+		foot(g, parts, colours, pw - BountyScreen.ROW_END - BAR_W - 12, mx, my);
+	}
+
+	/** At a list's foot, from its left to end: the parts with a "|" between, each in its colour; those that do not fit, "+N" (hovered, in words). */
+	static void foot(GuiGraphicsExtractor g, List<net.minecraft.network.chat.Component> parts, List<Integer> colours, int end, int mx, int my) {
+		int x = LX + 10, n = fits(parts.stream().map(Ui::width).toList(), end - x);
+		for (int i = 0; i < n; i++) {
 			if (i > 0) {
-				x -= 12;
-				Ui.textCenter(g, Ui.t("|", Ui.SMALL), x + 6, 13, Ui.HINT);
+				Ui.textCenter(g, Ui.t("|", Ui.SMALL), x + SEP / 2f, FOOT_Y, Ui.HINT);
+				x += SEP;
 			}
+			Ui.text(g, parts.get(i), x, FOOT_Y, colours.get(i));
+			x += Ui.width(parts.get(i));
+		}
+		if (n < parts.size()) {
+			net.minecraft.network.chat.Component more = Ui.t("+" + (parts.size() - n), Ui.SMALL);
+			Ui.text(g, more, x + SEP / 2, FOOT_Y, Ui.DIM);
+			if (mx >= x && mx < x + SEP + Ui.width(more) && my >= FOOT_Y - 3 && my < FOOT_Y + 9)
+				Ui.hover = String.join(" · ", parts.subList(n, parts.size()).stream().map(net.minecraft.network.chat.Component::getString).toList());
 		}
 	}
 
+	/** Between two parts of the breakdown: room for its "|"; the tier bar's width. */
+	static final int SEP = 12, BAR_W = 100;
+
+	/** How many parts of these widths fit in max, with a "|" between them and room for a "+N" after them when not all do. */
+	static int fits(List<Integer> widths, int max) {
+		int x = -SEP;
+		for (int i = 0; i < widths.size(); i++) {
+			x += SEP + widths.get(i);
+			if (x > (i < widths.size() - 1 ? max - SEP - 18 : max)) return i; // the last needs no room for a "+N"
+		}
+		return widths.size();
+	}
+
 	private Grade grade(Piece p) {
-		return p.kind() != Kind.SEYMOUR || p.hex().length() != 6 ? null : grades.computeIfAbsent(p.uuid(),
-			u -> Grade.of(p.hex(), ColorViewer.catalog.targets(), Grade.LIMITS, t -> t.source() == Source.FADE && !ColorViewer.config.fades));
+		return p.kind() != Kind.SEYMOUR || p.hex().length() != 6 ? null : grades.computeIfAbsent(p.uuid(), u -> gradeOf(p));
+	}
+
+	/** A Seymour piece's grade, as its card works it out (not kept: slow for a whole list); null for the other kinds. */
+	static Grade gradeOf(Piece p) {
+		return p.kind() != Kind.SEYMOUR || p.hex().length() != 6 ? null
+			: Grade.of(p.hex(), ColorViewer.catalog.targets(), Grade.LIMITS, t -> t.source() == Source.FADE && !ColorViewer.config.fades);
 	}
 
 	@Override
@@ -275,11 +311,11 @@ final class CollectionScreen extends PanelScreen {
 		List<Piece> list = list();
 		int all = Collection.all().size();
 		frame(g);
-		breakdown(g, list.size());
+		breakdown(g, list.size(), mx, my);
 		tierBar(g, mx, my);
 		BountyScreen.searchFrame(g, search);
-		BountyScreen.listFrame(g, this, HEADS, new int[] {LX + 24, C_HEX, C_TAGS, C_WHERE},
-			BountyScreen.boxState(list.stream().filter(p -> selected.contains(p.uuid())).count(), list.size()));
+		BountyScreen.listFrame(g, this, HEADS, HEAD_X, BountyScreen.boxState(list.stream().filter(p -> selected.contains(p.uuid())).count(), list.size()),
+			SORTABLE, SORT, "newest first", mx, my);
 		if (list.isEmpty()) {
 			String why = all == 0 ? "Empty: scan your chests (the Scan tab)." : "Nothing matches the search and the filters.";
 			Ui.text(g, Ui.fit(why, Ui.SMALL, pw - 48), LX + 10, LY + 6, Ui.MUTED);
@@ -292,7 +328,7 @@ final class CollectionScreen extends PanelScreen {
 			Ui.text(g, Ui.fit(p.name(), Ui.BODY, C_HEX - LX - 44), LX + 38, y + 4, Ui.TEXT);
 			Ui.text(g, Ui.t("#" + p.hex(), Ui.BOLD), C_HEX, y + 4, BountyScreen.hexColor(p.hex()));
 			tags(g, p, C_TAGS, y + 3, C_WHERE - 6);
-			Ui.text(g, Ui.fit(p.where() == null ? "" : p.where(), Ui.SMALL, pw - 14 - 30 - C_WHERE), C_WHERE, y + 4, Ui.DIM);
+			Ui.text(g, Ui.fit(p.where() == null ? "" : p.where(), Ui.SMALL, pw - BountyScreen.ROW_END - 20 - C_WHERE), C_WHERE, y + 4, Ui.DIM);
 			BountyScreen.removeButton(g, pw, y, mx, my);
 		}
 		Ui.scrollbar(g, pw - 21, LY, rows() * ROW - 2, scroll, rows(), list.size(), v -> scroll = v);
@@ -300,7 +336,7 @@ final class CollectionScreen extends PanelScreen {
 
 	/**
 	 * Every tag of a piece, as its card shows them, from x: its tier (Fake when the colour belongs to another slot) and Fade
-	 * (Seymour), its hex pattern (Word, Fake word, Paired…), else its kind; and how clean it is; those that fit before right.
+	 * (Seymour), its hex pattern and its word, else its kind; and how clean it is; those that fit before right.
 	 */
 	private void tags(GuiGraphicsExtractor g, Piece p, float x, int y, int right) {
 		for (Card.Chip t : tags(p)) {
@@ -312,29 +348,38 @@ final class CollectionScreen extends PanelScreen {
 
 	/** A piece's tags but its cleanliness, each in its colour. */
 	private List<Card.Chip> tags(Piece p) {
+		return tags(p, grade(p));
+	}
+
+	/** The same, its grade {@code gr} given. */
+	static List<Card.Chip> tags(Piece p, Grade gr) {
 		List<Card.Chip> out = new java.util.ArrayList<>();
-		Grade gr = grade(p);
 		if (gr != null) {
 			boolean fake = gr.tier() != Tier.T3 && ColorViewer.catalog.wrongSlot(gr.target(), p.slot()), fade = gr.target().source() == Source.FADE;
 			int c = Card.tierRgb(gr.tier(), fade);
 			out.add(new Card.Chip((fake ? "Fake " : "") + (gr.tier() == Tier.PERFECT ? "PERFECT" : gr.tier().name()), c));
 			if (fade) out.add(new Card.Chip("Fade", c));
 		} else out.add(new Card.Chip(p.kind().label.toUpperCase(Locale.ROOT), 0xFF000000 | p.kind().rgb));
-		Card.Chip pattern = p.kind() == Kind.SEYMOUR ? Card.pattern(p.hex()) : null;
-		if (pattern != null) out.add(pattern);
+		if (p.kind() == Kind.SEYMOUR) out.addAll(Card.patterns(p.hex()));
 		return out;
 	}
 
 	@Override
 	protected boolean clicked(double x, double y) {
 		List<Piece> list = list();
+		int col = BountyScreen.headAt(HEADS, HEAD_X, SORTABLE, x, y);
+		if (col >= 0) {
+			SORT.click(col);
+			scroll = 0;
+			return true;
+		}
 		if (BountyScreen.overAll(x, y)) {
 			// The box over the rows: all of those shown ticked, or none.
 			if (list.stream().allMatch(p -> selected.contains(p.uuid()))) list.forEach(p -> selected.remove(p.uuid()));
 			else list.forEach(p -> selected.add(p.uuid()));
 			return true;
 		}
-		if (y < LY) return false;
+		if (y < LY || !BountyScreen.onRow(pw, x)) return false;
 		int i = scroll + (int) ((y - LY) / ROW);
 		if (i >= list.size() || i >= scroll + rows()) return false;
 		String uuid = list.get(i).uuid();

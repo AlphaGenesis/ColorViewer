@@ -29,6 +29,8 @@ public final class InfoPanel {
 	private static float measuredK;
 	private static boolean measuredShift;
 	private static double grabX, grabY;
+	/** Tab is held on a screen: the tooltips compare their piece with the collection. */
+	static boolean compare;
 
 	private InfoPanel() {}
 
@@ -69,7 +71,7 @@ public final class InfoPanel {
 	}
 
 	/** The piece under the mouse: a container's hovered slot; elsewhere, the stack whose tooltip this frame showed. */
-	private static ItemStack hovered(Screen screen) {
+	static ItemStack hovered(Screen screen) {
 		if (screen instanceof AbstractContainerScreen<?> cs) {
 			Slot slot = cs.hoveredSlot;
 			return slot != null && slot.hasItem() ? slot.getItem() : null;

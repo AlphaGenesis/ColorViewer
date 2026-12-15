@@ -108,6 +108,13 @@ final class Bounty {
 		save();
 	}
 
+	/** The entries of a set follow its new name. */
+	static void rename(Db db, String set, String name) {
+		load();
+		ENTRIES.replaceAll(e -> e.db() == db && e.set().equals(set) ? new Entry(name, e.slot(), e.piece(), e.hex(), e.tiers(), e.at(), db) : e);
+		save();
+	}
+
 	static void remove(Entry e) {
 		load();
 		ENTRIES.remove(e);
@@ -120,14 +127,19 @@ final class Bounty {
 		save();
 	}
 
-		private static void load() {
+	/** What the pieces added from Custom fade stand for, in place of a set. */
+	static final String FROM_FADE = "Custom fade";
+
+	private static void load() {
 		if (loaded) return;
 		loaded = true;
 		try {
 			if (!Files.exists(FILE)) return;
 			List<Entry> list = Config.GSON.fromJson(Files.readString(FILE), new TypeToken<List<Entry>>() {}.getType());
 			if (list != null) list.stream().filter(e -> e != null && e.set() != null && e.slot() != null && e.hex() != null)
-				.map(e -> e.db() != null ? e : new Entry(e.set(), e.slot(), e.piece(), e.hex(), e.tiers(), e.at(), Db.SEYMOUR)).forEach(ENTRIES::add);
+				.map(e -> e.db() != null ? e : new Entry(e.set(), e.slot(), e.piece(), e.hex(), e.tiers(), e.at(), Db.SEYMOUR))
+				.map(e -> !e.set().equals("Bounty") ? e : new Entry(FROM_FADE, e.slot(), e.piece(), e.hex(), e.tiers(), e.at(), e.db())) // its name before 1.1
+				.forEach(ENTRIES::add);
 		} catch (Exception e) {
 			ColorViewer.LOG.warn("ColorViewer: missing list unreadable, starting empty", e);
 		}

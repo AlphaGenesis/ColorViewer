@@ -14,6 +14,19 @@ public final class ColorMath {
 
 	private ColorMath() {}
 
+	/**
+	 * Hexes as a gradient: round the hue wheel in bands of 30°, each by lightness, dark to light then light to dark in the
+	 * next (their darks and their lights meet: no dark piece alone among light ones); then the greys and the near blacks
+	 * (chroma under 5, lightness under 12: their hue does not show) dark to light; then what is no hex.
+	 */
+	public static final java.util.Comparator<String> GRADIENT = java.util.Comparator.comparingDouble(h -> {
+		if (h == null || !h.matches("[0-9A-Fa-f]{6}")) return 1e9;
+		double[] l = lab(h.toUpperCase(java.util.Locale.ROOT));
+		if (Math.hypot(l[1], l[2]) < 5 || l[0] < 12) return 1e6 + l[0];
+		int band = (int) ((Math.toDegrees(Math.atan2(l[2], l[1])) + 360) % 360 / 30);
+		return band * 1000 + (band % 2 == 0 ? l[0] : 100 - l[0]);
+	});
+
 	/** "RRGGBB" → {r, g, b} in 0..255. */
 	public static int[] rgb(String hex) {
 		int v = Integer.parseInt(hex, 16);

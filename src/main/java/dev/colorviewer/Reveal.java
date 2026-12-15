@@ -62,6 +62,12 @@ final class Reveal {
 	 * is a rare one, else a Seymour piece of a random colour.
 	 */
 	static void test(Minecraft mc, String hex) {
+		test(mc, hex, null);
+	}
+
+	/** The test reveal, then back to that screen (null: none) once it is over. */
+	static void test(Minecraft mc, String hex, net.minecraft.client.gui.screens.Screen back) {
+		RevealScreen.back = back;
 		ItemStack held = mc.player == null ? ItemStack.EMPTY : mc.player.getMainHandItem();
 		Analysis a = hex != null || held.isEmpty() ? null : Analysis.of(held);
 		if (a != null) {
@@ -91,6 +97,7 @@ final class Reveal {
 	private static void show(Minecraft mc, ItemStack stack, boolean animate) {
 		Analysis a = Analysis.of(stack);
 		if (a == null) return;
+		if (!animate) RevealScreen.back = null; // a real purchase: the game, after
 		if (animate || ColorViewer.config.animation) mc.gui.setScreen(new RevealScreen(stack, a));
 		else {
 			ColorViewer.chat(Lines.text(stack.getHoverName().getString(), Lines.WHITE));

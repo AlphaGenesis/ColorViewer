@@ -99,7 +99,7 @@ final class Scan {
 			Db db = Db.of(a.kind());
 			if (db != null && a.read().hex() != null && a.read().hex().length() == 6) {
 				for (Bounty.Entry e : Bounty.found(db, a.read().name(), a.read().slot(), a.read().hex()))
-					ColorViewer.chat(Lines.text("Bounty list: found " + e.piece() + " for " + e.set() + " (#" + a.read().hex() + "), taken off.", Lines.GOOD));
+					ColorViewer.chat(Lines.text("Missing: found " + e.piece() + " for " + e.set() + " (#" + a.read().hex() + "), taken off.", Lines.GOOD));
 			}
 		}
 	}
